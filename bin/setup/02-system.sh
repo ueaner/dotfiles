@@ -72,3 +72,9 @@ if [[ "${OSTYPE}" == linux* ]]; then
     fi
     sudo systemctl enable --now earlyoom
 fi
+
+if [[ "${OSTYPE}" == darwin* ]]; then
+    # 接通电源时禁用睡眠，包括合盖触发的睡眠
+    step "Disable sleep on AC power, including when the lid is closed"
+    sudo pmset -c disablesleep 1
+fi
