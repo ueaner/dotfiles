@@ -57,7 +57,7 @@ oMLX.app 0.8.7（DMG，带预编译内核）
    ├─ 档位（exposed profile，只改请求级参数，不会重新加载模型）
    │    qwen4:high · qwen4:fast · qwen4:xhigh
    └─ 缓存：内存热缓存 + SSD 分页 KV
-系统：iogpu.wired_limit_mb=53248（LaunchDaemon `local.iogpu.wired-limit` 持久化，由 bin/setup/35-local-llm@macos.sh 安装）
+系统：iogpu.wired_limit_mb 保持默认 0（Apple 默认 Metal 上限 51.8 GiB，守卫 50 GiB 在其内）
 ```
 
 ---
@@ -75,7 +75,9 @@ Qwen4 的 40 层里，30 层是线性注意力（状态大小固定），10 层�
 | **小计** | **约 40 GB**，低于 memory guard 的 50 GB |
 
 - 4 个请求都是长上下文时会超出预算，所以 Claude Code 的压缩窗口不宜贴着 256K（见 §7）。G1 实测：243K 单会话时 oMLX 进程占 28 GB，在守卫上限以内。
-- `iogpu.wired_limit_mb=53248` 要高于 guard，留出 Metal 自身的开销。它只是上限，不是预留；按上表实际占用约 40 GB 时，系统侧还剩约 24 GB。
+- **Metal 上限不用改**：`iogpu.wired_limit_mb` 默认是 0，表示用 Apple 的默认值，这台 64 GB 的机器上是 51.8 GiB（来自 oMLX 日志 `Metal cap (51.8GB, Apple max_recommended_working_set_size)`）。守卫设的 50 GiB 已经在这个范围内，实测峰值也只有约 28 GB。
+  - 之前曾设为 53248（52.0 GiB），只比默认值高 0.2 GiB，没有实际意义，2026-12-20 已撤销。
+  - 只有在守卫需要超过默认上限时（比如更大的模型或更多并发），才考虑在 `/etc/sysctl.conf` 里提高它；这种做法还没在 macOS 27 上验证过。
 - **其他大内存进程要算进来**：比如 Colima 虚拟机配了 16 GiB。跑长上下文时两者叠加，全系统峰值约 60 GB，已经接近 64 GB 的物理内存。已经把 Colima 调成 8 GiB（2026-12-20），可以和本地模型长期共存。
 
 ---
@@ -239,7 +241,7 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 - 工具调用：`stop_reason=tool_use`，参数结构正确。
 - Claude Code：7 轮工具调用（Read / Edit / Bash / 子 agent）都正确完成，没有编造结果。`modelUsage` 里只出现了 `qwen4:high`，说明子 agent 的覆盖生效（V3 ✅）。prefix cache 命中约 11–14K token，suffix 只有约 100–750 token。
 - 注意：一次 `ls` 被 sandbox 拦截后，模型自己关掉 sandbox 重新执行了。G2 要求隔离，需要在 settings 里禁止这种逃逸（`sandbox.allowUnsandboxedCommands: false`）。
-- 日志里有告警：静态上限 62 GB 高于 wired limit 52 GB。实际起作用的是内存守卫的 50 GiB，比 wired limit 低，所以这条告警可以忽略。
+- 日志里有告警：静态上限 62 GB 高于 Metal 上限。实际起作用的是内存守卫的 50 GiB，比 Metal 上限低，所以这条告警可以忽略。
 
 ### G1 调优与速度（约 45–60 分钟，独占机器）
 
@@ -347,11 +349,11 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 |---|---|
 | 启停 | `omlx start` / `omlx stop`，都要靠 App 来管理服务端。`omlx stop` 有时会把整个 App 一起退出；`omlx restart` 有时会报错，但其实已经重启了。稳妥的做法：stop → 等 8000 端口释放 → App 不在就 `open -a oMLX`（`auto_start_on_launch` 已开，会自动启动服务），App 在就 `omlx start`。登录项由 `35-local-llm@macos.sh` 添加 |
 | GPU 保温 | `gpu_keep_warm_interval=0.5` 和 `gpu_keep_warm_idle_window=300`：最后一个请求之后的 5 分钟内，会周期性占用一点 GPU。介意的话可以关掉，代价是闲置后的第一个请求慢一些 |
-| 系统参数 | `iogpu.wired_limit_mb=53248`，用 LaunchDaemon 持久化（需要 sudo，在 `bin/setup` 里幂等执行） |
-| 体检 | `~/bin/omlx-doctor` 检查以下几项：<br>• 服务健康、模型已加载、守卫上限<br>• `custom_kernels` 全部可用<br>• 三个档位都在<br>• wired limit 已生效并已持久化<br>• 内存余量、虚拟机占用、SSD 缓存大小<br>• `*.py` 和审阅时的哈希清单（`docs/local-llm-qwen4-eval/trc-reviewed.sha256`）一致 |
+| 系统参数 | 不改。`iogpu.wired_limit_mb` 保持 0，使用 Apple 默认的 Metal 上限（见 §3） |
+| 体检 | `~/bin/omlx-doctor` 检查以下几项：<br>• 服务健康、模型已加载、守卫上限<br>• `custom_kernels` 全部可用<br>• 三个档位都在<br>• 内存守卫低于 Metal 上限（上限从 oMLX 最近一次启动的日志里读取）<br>• 内存余量、虚拟机占用、SSD 缓存大小<br>• `*.py` 和审阅时的哈希清单（`docs/local-llm-qwen4-eval/trc-reviewed.sha256`）一致 |
 | 升级 | App 和权重都固定版本；升级前备份 §4 的三个配置文件，升级后跑体检和 G1/G2，不通过就回滚（DMG 保留上一个版本）。测速和 G2 的脚本在 `docs/local-llm-qwen4-eval/`（见其中的 README） |
 | 清理 | 已在 2026-12-20 删除：ModelScope 缓存里旧的 Qwen4 4bit（30 GB）和 gemma-4-26b（15 GB），以及 HF 缓存里没下载完的碎片（656 MB）。Qwen3.8-27B 不在本方案的范围内，保留 |
-| 复现 | `bin/setup/35-local-llm@macos.sh` 负责安装 DMG、设置 wired limit 的 LaunchDaemon、添加登录项，可以重复执行。§4 的三个配置文件里有 API key，要从备份恢复；权重单独下载（§5） |
+| 复现 | `bin/setup/35-local-llm@macos.sh` 负责安装 DMG（装到 `~/Applications`）和添加登录项，可以重复执行。§4 的三个配置文件里有 API key，要从备份恢复；权重单独下载（§5） |
 
 ---
 
@@ -374,7 +376,8 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 
 | 事项 | 状态 |
 |---|---|
-| wired limit 持久化、登录自启 | 已执行 `bin/setup/35-local-llm@macos.sh` ✅：LaunchDaemon `local.iogpu.wired-limit` 已加载，退出码 0；登录项指向 `~/Applications/oMLX.app`；`omlx-doctor` 全部通过 |
+| 登录自启 | 已执行 `bin/setup/35-local-llm@macos.sh` ✅：登录项指向 `~/Applications/oMLX.app` |
+| wired limit | **撤销** ✅：53248 只比 Apple 默认的 51.8 GiB 高 0.2 GiB，没有意义。已删除 LaunchDaemon，`iogpu.wired_limit_mb` 恢复为 0；`omlx-doctor` 改为检查守卫是否低于 Metal 上限，全部通过 |
 | 配置文件权限 | 三个 JSON 都改成了 600 ✅ |
 | 测试脚本 | 已挪到 `docs/local-llm-qwen4-eval/`，路径改成相对位置，复检通过 ✅ |
 | 体检脚本 | `~/bin/omlx-doctor` ✅ |

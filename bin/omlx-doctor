@@ -6,7 +6,7 @@ set -uo pipefail
 OMLX_URL=${OMLX_URL:-http://127.0.0.1:8000}
 MODEL_DIR=${OMLX_MODEL_DIR:-$HOME/.omlx/models/Qwen4-35B-A3B-oQ4h-mtp}
 TRC_MANIFEST=${OMLX_TRC_MANIFEST:-$HOME/bin/setup/docs/local-llm-qwen4-eval/trc-reviewed.sha256}
-WIRED_LIMIT_MB=53248
+OMLX_LOG=$HOME/.omlx/logs/server.log
 SSD_CACHE_DIR=$HOME/.omlx/cache
 
 fails=0
@@ -28,7 +28,7 @@ sys.exit(0 if h["status"] == "healthy" and p["loaded_count"] >= 1 else 1)' "$hea
         bad "服务不健康或模型未加载：$health"
     fi
 else
-    bad "服务未响应（$OMLX_URL）。App 在运行就 'omlx start'，否则 'open -a oMLX'"
+    bad "服务未响应（${OMLX_URL}）。App 在运行就 'omlx start'，否则 'open -a oMLX'"
 fi
 
 if status=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/api/status") && [[ -n $status ]]; then
@@ -43,9 +43,20 @@ if status=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/api/stat
 fi
 
 echo "系统"
-wl=$(sysctl -n iogpu.wired_limit_mb 2>/dev/null || echo 0)
-((wl == WIRED_LIMIT_MB)) && ok "iogpu.wired_limit_mb=$wl" || bad "iogpu.wired_limit_mb=$wl（应为 $WIRED_LIMIT_MB；运行 bin/setup/35-local-llm@macos.sh）"
-[[ -f /Library/LaunchDaemons/local.iogpu.wired-limit.plist ]] && ok "wired limit 已持久化（LaunchDaemon）" || bad "wired limit 未持久化，重启后会失效"
+# 守卫必须低于 Metal 上限，否则 Metal 会在守卫生效前截断分配。
+# 上限取 oMLX 最近一次启动日志：wired_limit_mb=0 时是 Apple 默认值（64 GB 机器约 51.8 GiB）
+wl=$(sysctl -n iogpu.wired_limit_mb 2>/dev/null || echo '?')
+cap=$(grep -o 'Metal cap ([0-9.]*GB' "$OMLX_LOG" 2>/dev/null | tail -1 | grep -o '[0-9.]*')
+guard=$(python3 -I -c 'import json,sys;print("%.1f" % (json.loads(sys.argv[1])["engine_pool"]["final_ceiling"] / 2**30))' "${health:-}" 2>/dev/null)
+if [[ -n $cap && -n $guard ]]; then
+    if python3 -I -c 'import sys;sys.exit(0 if float(sys.argv[1]) < float(sys.argv[2]) else 1)' "$guard" "$cap"; then
+        ok "内存守卫 ${guard} GiB < Metal 上限 ${cap} GiB（iogpu.wired_limit_mb=${wl}）"
+    else
+        bad "内存守卫 ${guard} GiB ≥ Metal 上限 ${cap} GiB：调低守卫，或用 /etc/sysctl.conf 提高 iogpu.wired_limit_mb"
+    fi
+else
+    note "无法比较守卫与 Metal 上限（日志里没有 Metal cap，或服务未响应）；iogpu.wired_limit_mb=$wl"
+fi
 free=$(memory_pressure 2>/dev/null | awk -F': ' '/free percentage/{print $2}')
 note "系统空闲内存 ${free:-?}"
 vm=$(ps -axo rss=,comm= | awk '/com.apple.Virtualization/{s+=$1} END{printf "%.1f", s/1048576}')
@@ -60,7 +71,7 @@ if [[ -f $TRC_MANIFEST && -d $MODEL_DIR ]]; then
         extra=$(cd "$MODEL_DIR" && comm -23 <(ls -- *.py 2>/dev/null | sort) <(awk '{print $2}' "$TRC_MANIFEST" | sort))
         [[ -z $extra ]] && ok "模型目录里的 *.py 与审阅时一致" || bad "出现未审阅的 .py：$extra"
     else
-        bad "*.py 与审阅时不一致（模型被更新？重新审阅后更新 $TRC_MANIFEST）"
+        bad "*.py 与审阅时不一致（模型被更新？重新审阅后更新 ${TRC_MANIFEST}）"
     fi
 else
     note "跳过：缺少清单或模型目录"
