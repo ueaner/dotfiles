@@ -5,7 +5,7 @@ PY_NOTE='（Python 工具已装在 bin/waylaunch/.venv：.venv/bin/pytest、.ven
 
 prompt_T1='按 bin/setup/AGENTS.md 的约定，在 bin/setup/ 新增一个只在 macOS 上运行、属于 app 阶段的脚本：用 Homebrew 安装 hyperfine 和 tokei，已经安装的就跳过（要幂等）。完成后用 shellcheck 检查，不能有新的 warning。'
 
-prompt_T2='给 bin/claude-code-select 增加一个云端服务 openrouter（OpenRouter）：Base URL 默认 https://openrouter.ai/api，API Key 来自 OPENROUTER_API_KEY，模型默认 anthropic/claude-sonnet-5.5，可以用 OPENROUTER_BASE_URL、OPENROUTER_MODEL、OPENROUTER_SMALL_MODEL 覆盖（SMALL 默认等于主模型）。usage 里的服务列表、环境变量、可覆盖配置都要同步更新。完成后 shellcheck 要干净。'
+prompt_T2='给 bin/cc-cloud 增加一个云端服务 openrouter（OpenRouter）：Base URL 默认 https://openrouter.ai/api，API Key 来自 OPENROUTER_API_KEY，模型默认 anthropic/claude-sonnet-5.5，可以用 OPENROUTER_BASE_URL、OPENROUTER_MODEL、OPENROUTER_SMALL_MODEL 覆盖（SMALL 默认等于主模型）。usage 里的服务列表、环境变量、可覆盖配置都要同步更新。完成后 shellcheck 要干净。'
 
 prompt_T3='有人反馈：在 zsh 里 source bin/setup/lib/array.sh 之后，array_get_at 取到的元素不对（bash 下正常），比如 `array_get_at 1 a b c` 在 zsh 里输出 a。请定位并修复，并且自己在 bash 和 zsh 下都验证一下（zsh 也要考虑开了 KSH_ARRAYS 的情况）。'
 

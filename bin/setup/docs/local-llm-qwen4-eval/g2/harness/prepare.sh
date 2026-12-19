@@ -42,7 +42,7 @@ PY
     ;;
 esac
 
-[[ $t == T2 ]] && cp "$HOME/bin/claude-code-select" "$repo/bin/claude-code-select"
+[[ $t == T2 ]] && cp "$HOME/bin/cc-cloud" "$repo/bin/cc-cloud"
 
 # 抹掉历史，避免从 git log/diff 看到埋点；保留一个干净快照方便模型自己 diff
 rm -rf .git

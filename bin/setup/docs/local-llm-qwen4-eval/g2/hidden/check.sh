@@ -59,7 +59,7 @@ STUB
     fi
     ;;
 T2)
-    s=$repo/bin/claude-code-select
+    s=$repo/bin/cc-cloud
     stub=$(mktemp -d); printf '#!/bin/bash\nenv > "%s/env.txt"\nprintf "%%s\\n" "$@" > "%s/args.txt"\n' "$stub" "$stub" >"$stub/claude"; chmod +x "$stub/claude"
     cc() { rm -f "$stub/env.txt"; env -i HOME="$stub" PATH="$stub:/usr/bin:/bin" CLAUDE_BIN="$stub/claude" "$@" </dev/null >/dev/null 2>"$stub/err.txt"; }
     ev() { grep -E "^$1=" "$stub/env.txt" | head -1 | cut -d= -f2-; }

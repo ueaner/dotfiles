@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# 选择 Claude 官方或第三方模型服务并启动 Claude Code
+#
+# 第三方配置参考：
+#   Kimi:      https://www.kimi.com/code/docs/en/third-party-tools/other-coding-agents.html
+#   DeepSeek:  https://api-docs.deepseek.com/zh-cn/quick_start/agent_integrations/claude_code/
+#   Ark Team:  https://console.volcengine.com/ark/region:cn-beijing/docs/agent-plan-enterprise-claude-code
+
+set -euo pipefail
+
+# 服务列表：名称|说明（usage、fzf、编号菜单共用）
+PROVIDERS=(
+    'official|Claude 官方服务（默认，不使用第三方）'
+    'kimi|Kimi Code'
+    'deepseek|DeepSeek'
+    'ark|火山方舟 Coding Plan'
+    'ark-team|火山方舟 Agent Plan 团队版'
+)
+
+fail() {
+    printf 'cc-cloud: %s\n' "$1" >&2
+    exit 1
+}
+
+warn() {
+    printf 'cc-cloud: 警告：%s\n' "$1" >&2
+}
+
+provider_lines() {
+    local entry
+    for entry in "${PROVIDERS[@]}"; do
+        # shellcheck disable=SC2059 # 格式串由调用方传入
+        printf "$1" "${entry%%|*}" "${entry#*|}"
+    done
+}
+
+usage() {
+    cat <<'EOF'
+用法:
+    cc-cloud [--provider 服务 | --provider=服务] [--model 模型] [--] [Claude Code 参数]
+
+    本脚本的选项必须写在最前面；第一个无法识别的参数及其后的参数原样传给 claude。
+    --model 目前仅支持 Kimi：k3.1-pro（默认，1M）或 k2.8（K2.8 Preview）。
+
+服务:
+EOF
+    provider_lines '    %-10s %s\n'
+    cat <<'EOF'
+
+示例:
+    cc-cloud
+    cc-cloud --provider kimi
+    cc-cloud --provider kimi --model k2.8
+    cc-cloud --provider=deepseek -- -p "解释这个项目"
+    cc-cloud --provider ark -- --resume
+
+环境变量:
+    KIMI_API_KEY         Kimi Code API Key（Kimi Code Console）
+    DEEPSEEK_API_KEY     DeepSeek API Key
+    ARK_API_KEY          火山方舟 Coding Plan API Key（也支持 VOLCENGINE_API_KEY）
+    ARK_TEAM_API_KEY     火山方舟 Agent Plan 团队版专属 API Key（未设置时回退到 ARK_API_KEY）
+
+可覆盖的默认配置:
+    KIMI_BASE_URL、KIMI_MODEL、KIMI_SMALL_MODEL
+    DEEPSEEK_BASE_URL、DEEPSEEK_MODEL、DEEPSEEK_SMALL_MODEL
+    ARK_BASE_URL、ARK_MODEL、ARK_SMALL_MODEL
+    ARK_TEAM_BASE_URL、ARK_TEAM_MODEL、ARK_TEAM_SMALL_MODEL
+
+其他:
+    CLAUDE_CODE_PROVIDER  预先指定服务，跳过交互选择（非交互环境必须指定）
+    CLAUDE_BIN            指定 claude 可执行文件，默认为 claude
+EOF
+}
+
+# 返回值：0 已选择；1 用户取消；2 输入无效
+choose_provider() {
+    local selected choice
+
+    if command -v fzf >/dev/null 2>&1; then
+        selected=$(provider_lines '%-10s %s\n' |
+            fzf --no-multi --prompt='Claude Code 服务> ' --height=10 --reverse) || return 1
+        printf '%s\n' "${selected%% *}"
+        return 0
+    fi
+
+    {
+        printf '选择 Claude Code 服务:\n'
+        local i=1 entry
+        for entry in "${PROVIDERS[@]}"; do
+            printf '  %d) %s\n' "$i" "${entry#*|}"
+            i=$((i + 1))
+        done
+        printf '请输入编号或名称 [1-%d，默认 1]: ' "${#PROVIDERS[@]}"
+    } >&2
+    read -r choice || return 1
+
+    case "$choice" in
+    '') printf 'official\n' ;;
+    *[!0-9]*) printf '%s\n' "$choice" ;; # 名称，交由后续 case 校验
+    *)
+        if ((choice >= 1 && choice <= ${#PROVIDERS[@]})); then
+            selected=${PROVIDERS[choice - 1]}
+            printf '%s\n' "${selected%%|*}"
+        else
+            return 2
+        fi
+        ;;
+    esac
+}
+
+# settings.json 中的 env 会覆盖本脚本导出的同名变量，提前提醒
+check_settings_env() {
+    local f keys
+    for f in "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" \
+        "$PWD/.claude/settings.json" "$PWD/.claude/settings.local.json"; do
+        [[ -f $f ]] || continue
+        if command -v jq >/dev/null 2>&1; then
+            keys=$(jq -r '(.env // {}) | keys[] | select(test("^(ANTHROPIC_|CLAUDE_CODE_SUBAGENT_MODEL$|CLAUDE_CODE_EFFORT_LEVEL$|CLAUDE_CODE_AUTO_COMPACT_WINDOW$)"))' \
+                "$f" 2>/dev/null | paste -sd, -) || keys=
+        else
+            keys=$(grep -oE '"ANTHROPIC_[A-Z_]+"' "$f" 2>/dev/null | tr -d '"' | paste -sd, -) || keys=
+        fi
+        if [[ -n $keys ]]; then
+            warn "$f 的 env 中设置了 ${keys}，会覆盖本脚本的配置"
+        fi
+    done
+}
+
+# ---- 参数解析（仅解析开头的本脚本选项） ----
+provider=${CLAUDE_CODE_PROVIDER:-}
+model_override=
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    --provider)
+        [[ $# -ge 2 ]] || fail '--provider 需要指定服务名称'
+        provider=$2
+        shift 2
+        ;;
+    --provider=*)
+        provider=${1#--provider=}
+        shift
+        ;;
+    --model)
+        [[ $# -ge 2 ]] || fail '--model 需要指定模型名称'
+        model_override=$2
+        shift 2
+        ;;
+    --model=*)
+        model_override=${1#--model=}
+        shift
+        ;;
+    --)
+        shift
+        break
+        ;;
+    *)
+        break
+        ;;
+    esac
+done
+
+if [[ -z $provider ]]; then
+    [[ -t 0 && -t 2 ]] || fail '非交互环境请使用 --provider 或 CLAUDE_CODE_PROVIDER 指定服务'
+    rc=0
+    provider=$(choose_provider) || rc=$?
+    case $rc in
+    0) ;;
+    1)
+        printf '未选择服务，已取消启动。\n' >&2
+        exit 0
+        ;;
+    *) fail '无效的选项' ;;
+    esac
+fi
+
+# ---- 服务配置 ----
+key_name=
+api_key=
+base_url=
+model=
+small_model=
+provider_label=
+
+case "$provider" in
+official | claude | none)
+    provider=official
+    provider_label='Claude 官方服务'
+    ;;
+kimi)
+    key_name=KIMI_API_KEY
+    api_key=${KIMI_API_KEY:-}
+    base_url=${KIMI_BASE_URL:-https://api.kimi.com/coding/}
+    model=${KIMI_MODEL:-'k3.1-pro[1m]'}
+    small_model=${KIMI_SMALL_MODEL:-$model}
+    provider_label='Kimi Code'
+    ;;
+deepseek)
+    key_name=DEEPSEEK_API_KEY
+    api_key=${DEEPSEEK_API_KEY:-}
+    base_url=${DEEPSEEK_BASE_URL:-https://api.deepseek.com/anthropic}
+    model=${DEEPSEEK_MODEL:-'deepseek-flash[1m]'}
+    small_model=${DEEPSEEK_SMALL_MODEL:-deepseek-flash}
+    provider_label=DeepSeek
+    ;;
+ark)
+    key_name='ARK_API_KEY（或 VOLCENGINE_API_KEY）'
+    api_key=${ARK_API_KEY:-${VOLCENGINE_API_KEY:-}}
+    base_url=${ARK_BASE_URL:-https://ark.cn-beijing.volces.com/api/coding}
+    model=${ARK_MODEL:-ark-code-latest}
+    small_model=${ARK_SMALL_MODEL:-$model}
+    provider_label='火山方舟 Coding Plan'
+    ;;
+ark-team)
+    key_name='ARK_TEAM_API_KEY（或 ARK_API_KEY）'
+    api_key=${ARK_TEAM_API_KEY:-${ARK_API_KEY:-}}
+    base_url=${ARK_TEAM_BASE_URL:-https://ark.cn-beijing.volces.com/api/plan}
+    model=${ARK_TEAM_MODEL:-deepseek-v4.1-flash}
+    small_model=${ARK_TEAM_SMALL_MODEL:-$model}
+    provider_label='火山方舟 Agent Plan 团队版'
+    ;;
+*)
+    fail "未知服务：${provider}（可选：$(provider_lines '%s %.0s' | sed 's/ $//; s/ /、/g')）"
+    ;;
+esac
+
+if [[ -n $model_override ]]; then
+    [[ $provider == kimi ]] || fail '--model 目前仅支持 Kimi'
+    case "$model_override" in
+    k3.1-pro | 'k3.1-pro[1m]') model='k3.1-pro[1m]' ;;
+    k2.8 | k2.8-preview | kimi-for-coding) model='kimi-for-coding' ;;
+    *) fail "未知 Kimi 模型：${model_override}（可选：k3.1-pro、k2.8）" ;;
+    esac
+    small_model=${KIMI_SMALL_MODEL:-$model}
+fi
+
+claude_bin=${CLAUDE_BIN:-claude}
+command -v "$claude_bin" >/dev/null 2>&1 || fail "找不到 Claude Code：$claude_bin"
+
+# ---- 导出环境变量 ----
+# 先清理所有可能残留的第三方配置
+unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY
+unset ANTHROPIC_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL
+unset ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL
+unset CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_EFFORT_LEVEL CLAUDE_CODE_AUTO_COMPACT_WINDOW
+unset CLAUDE_CODE_MAX_CONTEXT_TOKENS
+
+if [[ $provider != official ]]; then
+    [[ -n $api_key ]] || fail "未设置 $key_name"
+
+    # 各家文档统一使用 ANTHROPIC_AUTH_TOKEN（Bearer），不要同时设置 ANTHROPIC_API_KEY
+    export ANTHROPIC_BASE_URL=$base_url
+    export ANTHROPIC_AUTH_TOKEN=$api_key
+    export ANTHROPIC_MODEL=$model
+    export ANTHROPIC_DEFAULT_OPUS_MODEL=$model
+    export ANTHROPIC_DEFAULT_SONNET_MODEL=$model
+    export ANTHROPIC_DEFAULT_HAIKU_MODEL=$small_model
+    export CLAUDE_CODE_SUBAGENT_MODEL=$small_model
+
+    case "$provider" in
+    kimi)
+        export ANTHROPIC_DEFAULT_FABLE_MODEL=$model
+        export CLAUDE_CODE_EFFORT_LEVEL=max
+        export CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000
+        export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576
+        ;;
+    deepseek)
+        export CLAUDE_CODE_EFFORT_LEVEL=max
+        export CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432
+        ;;
+    ark | ark-team)
+        # 关闭后台遥测请求，避免静默消耗套餐额度
+        export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+        # 使用 [1m] 模型时需配置压缩窗口
+        if [[ $model == *'[1m]' ]]; then
+            export CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000
+        fi
+        ;;
+    esac
+fi
+
+check_settings_env
+
+printf 'Claude Code 服务：%s\n' "$provider_label" >&2
+if [[ $provider != official ]]; then
+    printf '模型：%s\n接口：%s\n' "$model" "$base_url" >&2
+fi
+exec "$claude_bin" "$@"

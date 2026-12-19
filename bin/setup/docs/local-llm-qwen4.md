@@ -202,12 +202,14 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 - **`--exclude-dynamic-system-prompt-sections`**：把 cwd、git status 这类每次都变的内容挪出 system prompt，保持前缀稳定，提高缓存命中。
 - **不精简全局配置**（78 个 skills、5 个 MCP）：G1 实测完整配置的 system prompt 是 12.5K token，加 `--strict-mcp-config` 也只少 650 token。
 
-### 7.2 本地入口：直接调用 `omlx launch claude`，不经过 `claude-code-select`
+### 7.2 本地入口：直接调用 `omlx launch claude`，不经过 `cc-cloud`
+
+> 命名：本地入口 `cc-local`，云端入口 `cc-cloud`（原名 `claude-code-select`，2026-12-20 改名，统一用 `cc-*` 前缀）。
 
 - 本地入口是 `~/bin/cc-local`（已创建，通过 shellcheck），直接执行 §7.1 的命令，后面的参数会原样透传，比如 `cc-local -c`、`cc-local -p "..."`。
-- `claude-code-select` 保持现在的职责：在**云端** provider（official / kimi / deepseek / ark）之间切换，同时也是 §7.3 升级到云端时的入口。
+- `cc-cloud` 保持现在的职责：在**云端** provider（official / kimi / deepseek / ark）之间切换，同时也是 §7.3 升级到云端时的入口。
 
-为什么不把本地也包进 `claude-code-select`：
+为什么不把本地也包进 `cc-cloud`：
 - 它能额外带来的只有两点：一是清理残留的环境变量，二是提醒 settings.json 里的 env 会覆盖导出的变量。但 `omlx launch` 已经会覆盖所有关键变量，而 `~/.claude/settings.json` 目前没有 `env`（2026-12-19 核实），这两点实际上都用不上。
 - 多包一层的代价：`--model` 的含义要扩展（现在只给 Kimi 用），出问题时要在两层之间排查。
 
@@ -220,7 +222,7 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 - **规格明确的任务**（新写、修已经定位的 bug、补测试、跨文件功能）：本地连续失败 2 次 → 切到 `/model qwen4:xhigh` 重试 → 仍然失败就升级到云端。
 - **只有症状、要倒查根因的排障**：本地限时 10 分钟。如果到时没有收敛，或者改动越来越大、偏离主线，就停下来，不要切 xhigh（实测没有帮助）。**优先**由人给一句定位线索（比如“对照规范核对协议头”），再交回本地：实测 high 档有了线索就能修对。如果连线索也给不出来，再升级到云端。
 
-升级时让模型写一份交接摘要（目标、已改动的文件、失败原因、下一步），在云端 provider 新开会话继续。也可以直接接着本地会话：`claude-code-select --provider <服务> -- --resume <session_id> --model <该服务的模型>`，必须指定 `--model`（V7）。
+升级时让模型写一份交接摘要（目标、已改动的文件、失败原因、下一步），在云端 provider 新开会话继续。也可以直接接着本地会话：`cc-cloud --provider <服务> -- --resume <session_id> --model <该服务的模型>`，必须指定 `--model`（V7）。
 
 ---
 
@@ -284,7 +286,7 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 | # | 任务 | 隐藏检查 |
 |---|---|---|
 | T1 | 按 `bin/setup/AGENTS.md` 的约定新建一个阶段脚本 | shellcheck 零 warning，并符合约定 |
-| T2 | 给 `claude-code-select` 加一个云端 provider | 用桩脚本断言环境变量正确；shellcheck 干净 |
+| T2 | 给 `cc-cloud` 加一个云端 provider | 用桩脚本断言环境变量正确；shellcheck 干净 |
 | T3 | 埋 bug：`lib/array.sh` 在 zsh 下索引差 1 | bash 和 zsh 下分别跑隐藏测试 |
 | T4 | 给 waylaunch 的 `compositor/models.py` 补 pytest | 覆盖率 ≥ 80%；mypy 和 ruff 干净 |
 | T5 | 埋 bug：`xdg_desktop_entry.py` 的 `OnlyShowIn`/`NotShowIn` 大小写不一致。原计划埋在 `Exec=` 字段，但代码里根本没有解析 `Exec`，所以改了 | 隐藏 pytest 通过 |

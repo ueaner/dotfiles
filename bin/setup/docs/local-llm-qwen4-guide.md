@@ -70,7 +70,7 @@ cc-local -p "解释一下这个模块"   # 一次性问答，不进入交互界�
 **直接接着本地的会话继续**，必须加 `--model`，否则会沿用 `qwen4:high` 而报错：
 
 ```bash
-claude-code-select --provider official -- --resume <session_id> --model sonnet
+cc-cloud --provider official -- --resume <session_id> --model sonnet
 # 第三方服务：--provider kimi / deepseek / ark …，--model 填该服务的模型名
 ```
 
@@ -133,7 +133,7 @@ omlx-doctor
 |---|---|
 | `~/bin/cc-local` | 日常入口 |
 | `~/bin/omlx-doctor` | 体检 |
-| `~/bin/claude-code-select` | 在云端服务之间切换，也是升级到云端的入口 |
+| `~/bin/cc-cloud` | 在云端服务之间切换，也是升级到云端的入口 |
 | `~/bin/setup/35-local-llm@macos.sh` | 新机器上安装 oMLX、添加登录项 |
 | `~/.omlx/` | oMLX 配置、模型（`models/`）、日志（`logs/server.log`）、SSD 缓存（`cache/`） |
 | `bin/setup/docs/local-llm-qwen4.md` | 方案说明和实测依据 |
