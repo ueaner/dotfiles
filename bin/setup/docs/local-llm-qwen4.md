@@ -8,6 +8,7 @@
 > - 日常入口：`~/bin/cc-local`。
 > - 体检：`~/bin/omlx-doctor`；复现：`bin/setup/35-local-llm@macos.sh`；测量和验收脚本：`docs/local-llm-qwen4-eval/`。
 > - 收尾情况见 §11。
+> - **日常使用见 [local-llm-qwen4-guide.md](local-llm-qwen4-guide.md)。**
 
 ---
 
