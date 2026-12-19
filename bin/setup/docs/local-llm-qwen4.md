@@ -374,7 +374,7 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 
 | 事项 | 状态 |
 |---|---|
-| wired limit 持久化、登录自启 | 脚本 `bin/setup/35-local-llm@macos.sh` 已写好，通过 shellcheck。安装 LaunchDaemon 需要你手动运行一次（自动执行时被权限策略拦下了）；`omlx-doctor` 会检查它有没有装上 |
+| wired limit 持久化、登录自启 | 已执行 `bin/setup/35-local-llm@macos.sh` ✅：LaunchDaemon `local.iogpu.wired-limit` 已加载，退出码 0；登录项指向 `~/Applications/oMLX.app`；`omlx-doctor` 全部通过 |
 | 配置文件权限 | 三个 JSON 都改成了 600 ✅ |
 | 测试脚本 | 已挪到 `docs/local-llm-qwen4-eval/`，路径改成相对位置，复检通过 ✅ |
 | 体检脚本 | `~/bin/omlx-doctor` ✅ |
