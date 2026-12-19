@@ -13,13 +13,25 @@ OMLX_DAEMON_LABEL=local.iogpu.wired-limit
 OMLX_DAEMON_PLIST=/Library/LaunchDaemons/$OMLX_DAEMON_LABEL.plist
 
 # 1. App：用带预编译 Metal 内核的 DMG 版（brew 版不含内核，Qwen4 prefill 会退化到慢路径）
-if [[ -d /Applications/oMLX.app ]]; then
-    info "oMLX.app 已安装：$(defaults read /Applications/oMLX.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null || echo '?')"
+#    按仓库约定装到 ~/Applications（install-dmg 默认目标）；已手动装在 /Applications 的也认
+#    oMLX 运行时按自身位置定位 CLI，~/.omlx/bin/omlx shim 由 App 按实际路径生成
+omlx_app=
+for omlx_dir in "$HOME/Applications" /Applications; do
+    if [[ -d $omlx_dir/oMLX.app ]]; then
+        omlx_app=$omlx_dir/oMLX.app
+        break
+    fi
+done
+if [[ -n $omlx_app ]]; then
+    info "oMLX.app 已安装：$omlx_app（$(defaults read "$omlx_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo '?')）"
 else
-    step "安装 oMLX $OMLX_VERSION（DMG）"
-    "$SCRIPT_DIR/libexec/install-dmg" \
-        "https://github.com/jundot/omlx/releases/download/v$OMLX_VERSION/oMLX-$OMLX_VERSION-macos26-27.dmg" ||
+    step "安装 oMLX $OMLX_VERSION（DMG → ~/Applications）"
+    if "$SCRIPT_DIR/libexec/install-dmg" \
+        "https://github.com/jundot/omlx/releases/download/v$OMLX_VERSION/oMLX-$OMLX_VERSION-macos26-27.dmg"; then
+        omlx_app=$HOME/Applications/oMLX.app
+    else
         warn "oMLX 安装失败，请手动下载：https://github.com/jundot/omlx/releases"
+    fi
 fi
 
 # 2. iogpu.wired_limit_mb：sysctl 重启即失效，用 LaunchDaemon 在开机时设置
@@ -54,14 +66,14 @@ info "iogpu.wired_limit_mb = $(sysctl -n iogpu.wired_limit_mb)"
 unset omlx_daemon_content
 
 # 3. 登录自启（App 设置里 auto_start_on_launch 会随 App 启动服务端）
-if [[ -d /Applications/oMLX.app ]]; then
+if [[ -n $omlx_app ]]; then
     if osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null | grep -q 'oMLX'; then
         info "oMLX 已在登录项中"
     else
         step "添加 oMLX 到登录项"
-        osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/oMLX.app", hidden:true}' >/dev/null ||
+        osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$omlx_app\", hidden:true}" >/dev/null ||
             warn "添加登录项失败，可在 系统设置 → 通用 → 登录项 中手动添加"
     fi
 fi
 
-unset OMLX_VERSION OMLX_WIRED_LIMIT_MB OMLX_DAEMON_LABEL OMLX_DAEMON_PLIST
+unset OMLX_VERSION OMLX_WIRED_LIMIT_MB OMLX_DAEMON_LABEL OMLX_DAEMON_PLIST omlx_app omlx_dir
