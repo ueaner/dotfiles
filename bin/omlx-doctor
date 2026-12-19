@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# oMLX 本地 LLM 体检（方案见 ~/bin/setup/docs/local-llm-qwen4.md §9）
+# 用法：omlx-doctor   —— 任一必需项失败则退出码非 0
+set -uo pipefail
+
+OMLX_URL=${OMLX_URL:-http://127.0.0.1:8000}
+MODEL_DIR=${OMLX_MODEL_DIR:-$HOME/.omlx/models/Qwen4-35B-A3B-oQ4h-mtp}
+TRC_MANIFEST=${OMLX_TRC_MANIFEST:-$HOME/bin/setup/docs/local-llm-qwen4-eval/trc-reviewed.sha256}
+WIRED_LIMIT_MB=53248
+SSD_CACHE_DIR=$HOME/.omlx/cache
+
+fails=0
+ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; fails=$((fails + 1)); }
+note() { printf '  \033[33m~\033[0m %s\n' "$*"; }
+
+api_key=$(python3 -I -c 'import json,os;print(json.load(open(os.path.expanduser("~/.omlx/settings.json")))["auth"]["api_key"])' 2>/dev/null) || api_key=
+
+echo "oMLX 服务"
+if health=$(curl -s -m 3 "$OMLX_URL/health"); then
+    if msg=$(python3 -I -c '
+import json, sys
+h = json.loads(sys.argv[1]); p = h["engine_pool"]
+print("healthy，模型已加载 %.1f GiB，守卫上限 %.0f GiB" % (p["current_model_memory"] / 2**30, p["final_ceiling"] / 2**30))
+sys.exit(0 if h["status"] == "healthy" and p["loaded_count"] >= 1 else 1)' "$health" 2>&1); then
+        ok "$msg"
+    else
+        bad "服务不健康或模型未加载：$health"
+    fi
+else
+    bad "服务未响应（$OMLX_URL）。App 在运行就 'omlx start'，否则 'open -a oMLX'"
+fi
+
+if status=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/api/status") && [[ -n $status ]]; then
+    missing=$(python3 -I -c 'import json,sys;k=json.loads(sys.argv[1]).get("custom_kernels",{});print(" ".join(n for n,v in k.items() if not v.get("available")) if k else "unknown")' "$status")
+    [[ -z $missing ]] && ok "Metal 内核全部可用（attention/lowbit/oqh/quant_matmul/sparse_index）" || bad "内核不可用：$missing"
+    models=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/v1/models" |
+        python3 -I -c 'import json,sys;print(" ".join(m["id"] for m in json.load(sys.stdin)["data"]))' 2>/dev/null)
+    for m in qwen4:high qwen4:fast qwen4:xhigh; do
+        [[ " $models " == *" $m "* ]] || { bad "档位缺失：$m"; continue; }
+    done
+    [[ " $models " == *" qwen4:high "* && " $models " == *" qwen4:fast "* && " $models " == *" qwen4:xhigh "* ]] && ok "档位齐全：qwen4:high/fast/xhigh"
+fi
+
+echo "系统"
+wl=$(sysctl -n iogpu.wired_limit_mb 2>/dev/null || echo 0)
+((wl == WIRED_LIMIT_MB)) && ok "iogpu.wired_limit_mb=$wl" || bad "iogpu.wired_limit_mb=$wl（应为 $WIRED_LIMIT_MB；运行 bin/setup/35-local-llm@macos.sh）"
+[[ -f /Library/LaunchDaemons/local.iogpu.wired-limit.plist ]] && ok "wired limit 已持久化（LaunchDaemon）" || bad "wired limit 未持久化，重启后会失效"
+free=$(memory_pressure 2>/dev/null | awk -F': ' '/free percentage/{print $2}')
+note "系统空闲内存 ${free:-?}"
+vm=$(ps -axo rss=,comm= | awk '/com.apple.Virtualization/{s+=$1} END{printf "%.1f", s/1048576}')
+[[ $vm != 0.0 ]] && note "虚拟机占用 ${vm} GiB（Colima 等），跑长上下文时注意总内存"
+if [[ -d $SSD_CACHE_DIR ]]; then
+    note "SSD KV 缓存 $(du -sh "$SSD_CACHE_DIR" 2>/dev/null | cut -f1)（上限 60GB）"
+fi
+
+echo "Trust Remote Code"
+if [[ -f $TRC_MANIFEST && -d $MODEL_DIR ]]; then
+    if (cd "$MODEL_DIR" && shasum -a 256 -c "$TRC_MANIFEST" >/dev/null 2>&1); then
+        extra=$(cd "$MODEL_DIR" && comm -23 <(ls -- *.py 2>/dev/null | sort) <(awk '{print $2}' "$TRC_MANIFEST" | sort))
+        [[ -z $extra ]] && ok "模型目录里的 *.py 与审阅时一致" || bad "出现未审阅的 .py：$extra"
+    else
+        bad "*.py 与审阅时不一致（模型被更新？重新审阅后更新 $TRC_MANIFEST）"
+    fi
+else
+    note "跳过：缺少清单或模型目录"
+fi
+
+echo
+((fails == 0)) && echo "全部通过" || echo "失败 $fails 项"
+exit $((fails > 0))
