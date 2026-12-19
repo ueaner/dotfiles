@@ -240,8 +240,14 @@ class SwayClient:
     ) -> None:
         await self.stop()
 
-    async def start(self) -> None:
-        """启动客户端守护进程与事件分发引擎"""
+    async def start(self, timeout: float | None = 5.0) -> None:
+        """启动客户端守护进程与事件分发引擎
+
+        Args:
+            timeout: 等待首次连接的秒数，None 表示一直等待。
+                超时说明 socket 不可用（如 sway 已退出、SWAYSOCK 过期），
+                此时会停止后台任务并抛出 ConnectionError，而不是无限重连。
+        """
         if self._is_running:
             return
         self._is_running = True
@@ -251,7 +257,13 @@ class SwayClient:
         self._distributor = asyncio.create_task(self._event_dispatcher())
 
         # 等待首次连接建立完成
-        await self._conn_ready.wait()
+        try:
+            await asyncio.wait_for(self._conn_ready.wait(), timeout)
+        except TimeoutError:
+            await self.stop()
+            raise ConnectionError(
+                f"Could not connect to Sway IPC at {self._path} within {timeout}s"
+            ) from None
 
     async def stop(self) -> None:
         """优雅关闭客户端，释放所有资源并等待进行中的任务完成"""
@@ -355,6 +367,14 @@ class SwayClient:
         允许成百上千个协程并发调用而不会阻塞网络吞吐。
         """
         await self._conn_ready.wait()
+        return await self._send_raw(msg_type, payload)
+
+    async def _send_raw(self, msg_type: IpcMessageType, payload: Payload = "") -> Any:
+        """写出请求并等待响应，不等待 _conn_ready。
+
+        仅供 supervisor 在重连后、置位 _conn_ready 之前恢复订阅使用；
+        调用时 _read_loop 必须已在运行，否则响应无人读取。
+        """
         raw_p = self._encode(payload)
         loop = asyncio.get_running_loop()
         fut = loop.create_future()
@@ -368,10 +388,12 @@ class SwayClient:
                 header = IpcHeader(SWAY_IPC_MAGIC, len(raw_p), msg_type)
                 self._writer.write(header.pack() + raw_p)  # type: ignore
                 await self._writer.drain()  # type: ignore
-            except Exception as e:
+            except Exception:
                 with contextlib.suppress(ValueError):
                     self._pending.remove(fut)
-                fut.set_exception(e)
+                # 异常已经直接抛给调用方；fut 不会再被 await，取消它而不是 set_exception，
+                # 否则 asyncio 会报 "Future exception was never retrieved"
+                fut.cancel()
                 raise
 
         # 2. 锁外等待：等待 _read_loop 将结果塞入该 Future
@@ -401,17 +423,26 @@ class SwayClient:
                 self._reader, self._writer = await asyncio.open_unix_connection(self._path)
                 backoff = 0.5
 
-                # 重连后的状态恢复
-                if self._subscriptions:
-                    events_list = list(self._subscriptions)
-                    await self.send_command(IpcMessageType.SUBSCRIBE, events_list)
-                    logger.info(f"Auto-resubscribed to events: {events_list}")
+                # 先启动读循环：恢复订阅的响应要靠它读取
+                reader = asyncio.create_task(self._read_loop())
+                try:
+                    # 重连后的状态恢复。不能走 send_command：它要等 _conn_ready，
+                    # 而 _conn_ready 要等恢复完成才置位，会互相等待
+                    if self._subscriptions:
+                        events_list = list(self._subscriptions)
+                        await self._send_raw(IpcMessageType.SUBSCRIBE, events_list)
+                        logger.info(f"Auto-resubscribed to events: {events_list}")
 
-                self._conn_ready.set()
-                logger.debug(f"Connected to Sway IPC at {self._path}")
+                    self._conn_ready.set()
+                    logger.debug(f"Connected to Sway IPC at {self._path}")
 
-                # 阻塞直到连接被异常掐断
-                await self._read_loop()
+                    # 阻塞直到连接被异常掐断
+                    await reader
+                finally:
+                    if not reader.done():
+                        reader.cancel()
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
+                            await reader
 
             except asyncio.CancelledError:
                 # 明确处理取消：这是正常的停机信号
@@ -467,8 +498,9 @@ class SwayClient:
 
         async with self._wlock:
             if self._writer:
-                if graceful:
-                    self._writer.close()
+                # 必须主动 close：对端断开后不 close，wait_closed() 会一直挂住，
+                # supervisor 卡在这里无法重连（graceful 仅保留兼容，行为相同）
+                self._writer.close()
                 with contextlib.suppress(OSError, asyncio.CancelledError):
                     await self._writer.wait_closed()
                 self._writer = self._reader = None

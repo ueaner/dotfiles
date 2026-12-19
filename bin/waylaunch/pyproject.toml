@@ -36,6 +36,9 @@ packages = ["src/waylaunch"]
 # [project.entry-points."waylaunch.compositor.adapters"]
 # sway = "compositor.sway:SwayAdapter"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.mypy]
 # ~/.local/share/nvim/mason/bin/mypy .
 python_version = 3.12
@@ -89,6 +92,9 @@ select = [
 ignore = ["E501"]  # 行长度由 formatter 处理
 allowed-confusables = ["，", "（", "）", "：", "；", "？", "！"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # pytest 用 assert 断言
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
@@ -96,8 +102,10 @@ convention = "google"
 max-complexity = 10
 
 [dependency-groups]
+test = ["pytest"]
 dev = [
     "mypy>=2.3.0",
+    { include-group = "test" },
 ]
 
 # [tool.ruff.lint.flake8-tidy-imports]

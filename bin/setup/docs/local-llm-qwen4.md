@@ -344,6 +344,22 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 - 会话本身跑满了 10 分钟，没有输出最终汇报：最后一次修改发生在 9.7 分钟，之后还在继续打磨。
 - 结论：**一句方向性的线索，比提高思考强度有效得多**。“人给线索、本地来修”是比直接升级到云端更省的一条路。长上下文排障任务的时限可以考虑放宽到 15 分钟，或者要求模型修完就收尾。
 
+**qwen4 在 T7 中顺带指出的“原有 bug”：逐一复现后的结论（2026-12-20，已修复 waylaunch）**
+
+验证方法：用独立实现的模拟 sway 服务端，在**未修改的** `~/bin/waylaunch` 上逐项复现；修复后再跑同一组用例做对照。
+
+| qwen4 的判断 | 复现结果 | 修复 |
+|---|---|---|
+| 重连后恢复订阅会死锁：`send_command` 要等 `_conn_ready`，而 `_conn_ready` 要等恢复订阅完成 | ✅ **真问题**。只修了下一行的问题时，客户端能重连，但仍卡在恢复订阅 | 先启动读循环；恢复订阅改走不检查 `_conn_ready` 的 `_send_raw`；最后再置位 `_conn_ready` |
+| 断线后 `_cleanup` 不关闭 writer，`wait_closed()` 会一直挂住 | ✅ **真问题**。孤立测试没有复现，但在真实的断线路径上，supervisor 卡在 `_cleanup()`，服务端只收到 1 次连接，客户端始终没有重连 | 无论是否优雅关闭，都执行 `writer.close()` |
+| socket 已失效时 `start()` 会无限等待 | ✅ **真问题**（xhigh 那次提到过）。sway 已退出或 `SWAYSOCK` 过期时，waylaunch 会一直卡着，不报错 | `start(timeout=5.0)`，超时后停止后台任务并抛出 `ConnectionError` |
+| 加载荷长度上限 | 只是防御性措施，不是 bug | 没有采纳 |
+| 每次重连都重新解析 socket 路径 | waylaunch 每次调用都是一个短生命周期的进程，影响很小 | 没有采纳 |
+
+- 复现过程中还发现一个**新问题**，qwen4 没有提到：写入失败时，先对 future 执行 `set_exception`，又把同一个异常直接 `raise`。future 的异常没有人读取，每次断线都会刷一条 “Future exception was never retrieved” 的日志。已改为 `fut.cancel()`。
+- **qwen4 自己的修法也有漏洞**。带线索的那一轮（T7h）里，它只把 `_conn_ready.set()` 挪到了恢复订阅之前，但读循环仍然在恢复订阅之后才启动，订阅的响应没人读取，照样会卡住。它写的测试没有覆盖“有订阅时断线”这个场景，所以没发现。说明本地模型对并发时序的修改需要人工复核。
+- 回归测试在 `bin/waylaunch/tests/test_sway_client.py`，共 3 个：字节序、断线重连并恢复订阅、socket 失效时快速失败。修复前后 2 个回归用例分别是失败和通过；ruff 和 strict mypy 都干净。
+
 ---
 
 ## 9. 运维
