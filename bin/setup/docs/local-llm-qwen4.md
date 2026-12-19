@@ -389,4 +389,4 @@ omlx launch claude --model qwen4:high --haiku qwen4:fast -- \
 
 - oMLX：<https://github.com/jundot/omlx> · 内核按方法重组 <https://github.com/jundot/omlx/pull/4601> · Qwen4 prefill 性能缺口 <https://github.com/jundot/omlx/issues/4017> · settings 持久化 <https://github.com/jundot/omlx/issues/3089>
 - 权重：<https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ4h-mtp> · <https://lilting.ch/en/articles/qwen4-35b-a3b-quantization-vs-api>
-- 本机源码：`/Applications/oMLX.app/Contents/Resources/omlx/`（`settings.py`、`model_settings.py`、`model_profiles.py`、`integrations/claude.py`）
+- 本机源码：`~/Applications/oMLX.app/Contents/Resources/omlx/`（2026-12-20 从 `/Applications` 移到这里，遵循仓库约定）（`settings.py`、`model_settings.py`、`model_profiles.py`、`integrations/claude.py`）
