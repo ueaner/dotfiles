@@ -1,75 +1,61 @@
-# Agent 指南
+# Agent 指南 — `bin/setup/`
 
-> 本文档仅说明 `bin/setup/` 初始化框架。仓库整体结构、Shell 环境、`bin/` 脚本以及 `waylaunch` Python 项目请查看根目录 `AGENTS.md`。
+> 本文档只讲 `bin/setup/` 初始化框架。仓库结构、跨平台约束、验证命令见开发 clone 根目录的
+> `AGENTS.md`（`~/Projects/dotfiles/AGENTS.md`；部署到 `$HOME` 时不会包含这个文件，见 `01-dotfiles.sh`）。
+> 事实以代码为准；发现过期请在同一次改动里修正。
 
-这是一个基于 Bash 的工作站初始化与维护自动化脚本集合。它采用分阶段执行模型，并支持平台特定的脚本。目标是 Fedora (GNOME/Sway) 和 macOS。
-
-## 项目用途
-
-通过编号脚本配置 dotfiles、系统设置、桌面环境、应用、服务、终端工具和语言运行时。这些脚本设计为在目标主机上直接运行，不用于 CI。
+基于 Bash 的工作站初始化与维护脚本集合，分阶段执行，支持平台特定脚本。目标平台是 Fedora（GNOME/Sway）和 macOS（Apple Silicon）。脚本直接在目标主机上运行，没有 CI。
 
 ## 入口
 
-### 主运行器
-
 ```bash
 ./main              # 交互式选择阶段（需要 fzf）
-./main <section>    # 运行单个阶段，例如 prelude、desktop、app
+./main <section>    # 运行单个阶段：prelude | desktop | app | service | terminal | lang
 ./main all          # 按顺序运行所有阶段
-./main help         # 显示帮助
+./main help         # 显示帮助；非法 section 以 exit 2 退出
+task                # Taskfile v3 包装，fzf 多选后调用 ./main <section>
 ```
 
-每个脚本文件名的第一个数字决定所属阶段。阶段在 `main` 中定义：
+文件名的**第一个数字**决定脚本属于哪个阶段（`main` 里的 `curr_idx="${filename:0:1}"`）：
 
-| 数字 | 阶段     | 含义                             |
-|------|----------|----------------------------------|
-| 0    | prelude  | 系统基础（dotfiles、主机名）     |
-| 1    | desktop  | 桌面环境                         |
-| 2    | app      | 应用程序                         |
-| 3    | service  | 服务 / 虚拟化                    |
-| 4    | terminal | 终端环境                         |
-| 5    | lang     | 编程语言工具                     |
+| 数字 | 阶段 | 含义 |
+|------|------|------|
+| 0 | prelude | dotfiles、系统、主机名、包管理器底座 |
+| 1 | desktop | 桌面环境 |
+| 2 | app | 应用程序（含 aqua） |
+| 3 | service | 服务 / 虚拟化 / 容器 / 本地 LLM |
+| 4 | terminal | 终端环境 |
+| 5 | lang | 编程语言工具 |
 
-### Task 包装器（可选）
+例如 `09-intel-based-macbook@fedora.sh` 属于阶段 0。新增脚本时编号要和阶段保持一致。
 
-```bash
-task                # 交互式多选阶段（Taskfile v3）
-task process -- <section1> <section2>
-```
+`Taskfile-v1.yml` 已废弃，只作参考；新行为只改 `Taskfile.yml`。
 
-- `Taskfile.yml` 是当前包装器，调用 `./main <section>`。
-- `Taskfile-v1.yml` 是旧的每个任务对应一个阶段的布局，仅作参考，不要使用。
+## 执行模型
 
-## 架构与执行流程
+1. `main` 开启 `set -euo pipefail`，然后 source `lib/init`。
+2. `lib/init` 加载 `lib/` 下所有 `*.sh`（跳过 `*_test.sh`），再设置平台变量：
+   - `ARCH`：取自 `uname -m`。
+   - `KERNEL`：`darwin` 或 `linux`。
+   - `SYSTEM`：`macos`，或 Linux 上 `/etc/os-release` 的 `ID`（例如 `fedora`）。
+   - `DESKTOP`：macOS 上**直接设为 `aqua`**；Linux 上由 `lib/platform.sh` 的 `current_desktop()` 探测（`gnome` / `sway`，SSH 会话中可能为空）。
 
-1. `main` 设置严格 shell 选项（`set -euo pipefail`），解析自身目录，并 source `lib/init`。
-2. `lib/init` 自动加载 `lib/` 下除 `*_test.sh` 外的所有 `*.sh`，然后检测平台。
-3. `main` 遍历目录下的 `[0-9][0-9]-*.sh` 脚本：
-   - 根据请求的阶段按文件名第一个数字过滤。
-   - 跳过 `@platform` 后缀与当前平台不匹配的脚本。
-   - 在同一个 shell 进程中 `source` 每个匹配的脚本，因此所有库函数和变量共享。
-4. 脚本会产生副作用（安装包、设置 gsettings、clone bare 仓库等）。默认不具有幂等性；单个脚本通过文件存在检查来避免重复执行。
+   此外，`lib/init` 还会为**首次运行**做准备。README 的引导流程是 clone 之后在同一个 shell 里直接运行 `main`，这时 dotfiles 的 env 还没有加载，所以 `lib/init` 会：
+   - 预先把 `~/.local/bin`、aqua 的 bin 目录、`/opt/homebrew/{bin,sbin}` 加进 PATH；
+   - 给 `AQUA_GLOBAL_CONFIG` 和 `AQUA_POLICY_CONFIG` 补上默认值。
 
-### 平台检测
+   有了这两步，后续阶段刚装好的 brew、aqua 等工具不用重新 source 就能找到。`21-aqua.sh` 会再按当前主机名重新拼接 `AQUA_GLOBAL_CONFIG`。
+3. `lib/trap.sh` 注册 ERR trap（`on_error`）并开启 `errtrace`，同时注册 EXIT/INT/TERM 处理；`main` 再通过 `push_exit_handler kill_bg_jobs` 注册后台作业清理。
+4. `main` 遍历 `[0-9][0-9]-*.sh`，按阶段过滤，并按平台后缀过滤：
 
-`lib/init` 设置三个用于后缀匹配的变量：
+   ```bash
+   PLATFORM_PATTERN="@(${KERNEL}|${SYSTEM}|${DESKTOP})"   # DESKTOP 为空时不加这个分支
+   ```
 
-- `ARCH` —— 来自 `uname -m`。
-- `KERNEL` —— `darwin` 或 `linux`。
-- `SYSTEM` —— `macos` 或 Linux 发行版的 `ID`（例如 `fedora`）。
-- `DESKTOP` —— 由 `lib/platform.sh` 中的 `current_desktop()` 检测。取值为 `gnome`、`sway` 或 macOS 上的 `aqua`。
+   文件名含 `@` 的脚本，必须匹配三者之一才会执行；不含 `@` 的脚本在所有平台上都执行。
+5. 匹配到的脚本用 `. "$f"` **source 到同一个进程**中执行。所有库函数、变量、trap、工作目录都在脚本之间共享。
 
-脚本命名为 `NN-purpose@<platform>.sh` 时，仅当文件名包含当前平台标识之一时才执行。`main` 中使用的模式是 extglob：
-
-```bash
-PLATFORM_PATTERN="@(${KERNEL}|${SYSTEM}|${DESKTOP})"
-```
-
-因此单个脚本可用 `@fedora`、`@macos`、`@gnome`、`@sway` 或 `@aqua` 限定作用域，同一个编号可以有多个变体（例如 `16-gsettings-ui@gnome.sh` 和 `16-gsettings-ui@sway.sh`）。
-
-### 脚本约定
-
-每个可执行脚本应遵循以下结构：
+## 脚本模板
 
 ```bash
 #!/usr/bin/env bash
@@ -80,106 +66,85 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 task "人类可读的任务名称"
 
-# ... 实现 ...
+# step "原子步骤" / info / success / warn / error / note
 ```
 
-- `SCRIPT_DIR` 始终相对于脚本文件自身计算，因此脚本可从任意位置被 source。
-- 使用 `task` 输出 L3 任务标题，`step` 输出原子步骤，`success`/`info`/`warn`/`error` 输出状态反馈。
-- 只有在需要 L2 章节标题时才使用 `section`。通常 `main` 会自动打印阶段标题。
+- `SCRIPT_DIR` 相对脚本自身计算，因此脚本既可以被 `main` source，也可以直接执行。
+- 输出统一用 `lib/color.sh` 里的函数：`task` 是 L3 标题，`step` 是原子步骤，`info` / `success` / `warn` / `error` 是状态反馈；阶段标题 `main` 会自动打印。
+- 平台特定脚本命名为 `NN-purpose@<macos|fedora|darwin|linux|gnome|sway|aqua>.sh`。同一编号可以有多个平台变体（例如 `16-gsettings-ui@gnome.sh` 和 `16-gsettings-ui@sway.sh`）。如果引入新的平台后缀，要同步更新 `main` 里的 `PLATFORM_PATTERN`。
 
-## 库参考
+## 编写规则（setup 专属）
 
-`lib/init` 自动 source `lib/` 下的所有文件。关键库包括：
+在根 `AGENTS.md` §5 跨平台约束之外，setup 脚本还要遵守下面几条：
 
-- `lib/color.sh` —— UI 辅助函数（`title`、`section`、`task`、`step`、`notice`、`note`、`info`、`success`、`warn`、`error`、`debug`、`paragraph`、`item`、`items`、`wrap`、`spinner`、`progress`）。
-- `lib/trap.sh` —— 错误与退出处理（`on_error`、`push_exit_handler`、`on_exit`、`kill_bg_jobs`）。
-- `lib/platform.sh` —— `current_desktop()` 和 `is_sourced()`。
-- `lib/array.sh` —— 可移植数组辅助函数（`array_index_of`、`array_get_at`），处理 Zsh 的 1-based 索引。
+- **兼容 Bash 3.2**：prelude 阶段和 `@macos` 脚本会在只有 `/bin/bash` 3.2 的全新 Mac 上运行。可以用普通数组，但不能用 Bash 4+ 特性（见根 `AGENTS.md` §5）。
+- **严格模式**：`set -euo pipefail` 加上 ERR trap，意味着任何非零返回、未定义变量、管道失败都会中止整个 `main`。可以容忍的失败用 `|| true`，或写成 `cmd || warn "..."`。变量引用一律加 `${VAR:-}` 默认值或先确认已定义（`GITHUB_PROXY` 等密钥变量的空默认值由 `lib/init` 提供）。
+- **不污染共享进程**：不要 `cd`（需要切目录就放进子 shell `( cd ... )`）；临时函数用完 `unset -f`；不要修改全局 trap。
+- **幂等**：每次 `./main all` 都可能重复执行脚本，所以要先检查状态再动作，例如 `brew list --formula/--cask`、`rpm -q`、文件是否存在、`launchctl list`，或用 done 标记文件。
+- **安装钩子跟着包类型走**：`22-app@macos.sh` 里有 `CASK_PACKAGES` 和 `PACKAGES` 两个列表，各自有安装循环。安装后要执行的动作（例如 `brew services start`）必须写在该包所属类型的循环里。
+- **路径**：引用框架内部文件时，用 `"$SCRIPT_DIR/lib/init"`、`"$SCRIPT_DIR/libexec/..."` 这样的绝对路径。新工具的安装目录如果不在 `lib/init` 预置的 PATH 里，要么把目录加进去，要么调用时写绝对路径。
+- **不依赖父 shell 的环境变量**：用户 env（`env.d/*`）导出的变量，首次运行时都不存在。要用的话，必须在 `lib/init` 里给默认值，或者在脚本里自己计算，参考 `21-aqua.sh` 拼接 `AQUA_GLOBAL_CONFIG` 的做法。
+- **按主机名区分的配置**：用 `$(hostname -s)` 在运行时获取主机名，因为 `03-hostname.sh` 可能刚改过它；同时要处理本机没有对应配置的情况，参考 `31-service@macos.sh` 的 frpc 段落。
+- **macOS 上已移除的命令**：`spctl --add`、`spctl --list` 在 macOS 15 以后已不可用（返回 rc=4）。在 set -e 下调用会中止 main。
 
-### 退出处理
+### 「禁用后续段落」开关不是 bug
 
-`main` 首先注册 `kill_bg_jobs`，确保退出时清理后台作业。如果需要自定义清理，调用 `push_exit_handler <command>`；处理程序按 LIFO 顺序执行。由于启用了 `set -e`，任何可能因正常原因失败的命令都必须用 `|| true` 保护。
+脚本**中间**出现的 `is_sourced && return 0 || exit 0` 表示有意停用它后面的段落（通常是暂时的）。目前的用法：
 
-## 代码风格与安全
+- `32-lima.sh`、`33-lima-socket_vmnet@macos.sh`：开头就停用，整个脚本实际不执行（Lima 方案已暂停）。
+- `31-service@macos.sh`：frpc 段落之后停用，后面的 shadowsocks、caddy、gost 段落不执行。锚点是注释「禁用后续段落」。
 
-- 目标 Bash 3.2+，除非脚本明确需要新特性。如果严格兼容很重要，尽量避免使用数组。
-- 始终以 `#!/usr/bin/env bash` 开头。
-- 直接执行的脚本应使用 `set -euo pipefail`（或在 `main` 中设置等效选项）。仅用于被 source 的脚本可跳过。
-- 变量加引号。`.shellcheckrc` 没有全局禁用任何检查；如果某行确实需要 word splitting，请在该行添加 `# shellcheck disable=SC2086`。
-- 优先使用 `[[ ]]` 而非 `[ ]`。
-- 优先使用 `"$SCRIPT_DIR/lib/init"` 而非相对路径。
-- 避免 `cd` 到其他目录；如果必须，使用 push/pop 并用 `|| exit` 保护。
+**给这类脚本新增配置时，必须写在停用行之前**，否则会静默失效。
 
-## 测试
+注意区分：出现在 `if` 分支里的 `is_sourced && return 1 || exit 1`（以及 `return 0` 的前置检查跳过，比如 `34-container@macos.sh` 的平台检查）是正常的提前退出，不属于这个开关。
 
-没有正式的测试运行器。`lib/color_test.sh` 是 UI 库输出的手动演示，可直接运行：
-
-```bash
-./lib/color_test.sh
-```
-
-提交或编辑脚本前，请用 ShellCheck 检查：
+## 静态检查
 
 ```bash
+cd ~/Projects/dotfiles/bin/setup   # 或部署后的 ~/bin/setup
 shellcheck -x main lib/*.sh libexec/* [0-9][0-9]-*.sh
 ```
 
-- 使用 `-x` 让 ShellCheck 尽可能跟随 sourced 文件。
-- 关于无法跟随 `./lib/init` 或 `../lib/init` 的 `SC1091` 信息是预期的，因为 ShellCheck 会按每个脚本相对路径解析；可忽略。
+- `.shellcheckrc` 只设置了 `shell=bash` 和 `source=/dev/null`，没有全局禁用任何检查。确实需要 word splitting 的行，就在该行加 `# shellcheck disable=SC2086`。
 - 不要引入新的 warning 或 error。
-
-## 重要注意事项
-
-- **脚本是 source 执行，不是直接执行。** `main` 对每个匹配的阶段脚本执行 `. "$f"`。这意味着全局状态（变量、trap、函数、`cd`）在脚本之间持续存在。注意不要泄漏变量或改变工作目录。
-- **`is_sourced && return 0 || exit 0` 是“禁用后续段落”的开关，不是 bug。** 仓库惯例（见 `31-service@macos.sh:77-79`、`32-lima.sh:9`、`33-lima-socket_vmnet@macos.sh:9`）：该语句出现在脚本中间时，表示有意停用其后的段落（通常是暂时性的，如新版 macOS 不兼容）。给这类脚本新增配置时必须写在该行之前，否则同样不会生效。
-- **避免在被 source 的脚本中 `cd`。** 因为脚本被 source 到同一个 shell，未保护的 `cd` 会影响后续脚本。使用绝对路径，或把临时目录变更包裹在子 shell 中。
-- **严格模式已启用。** `set -euo pipefail` 意味着缺失变量、失败命令、失败管道都会中止运行。可忽略的失败请使用 `|| true`。
-- **阶段索引只看第一个数字。** `main` 提取 `curr_idx="${filename:0:1}"`，因此 `09-intel-based-macbook@fedora.sh` 属于阶段 0（prelude）。保持编号与阶段映射一致。
-- **平台变体互斥。** 如果文件名包含 `@`，则必须匹配 `${KERNEL}`、`${SYSTEM}` 或 `${DESKTOP}` 之一。否则脚本会被跳过。这意味着通用的 `16-gsettings-ui.sh` 会在所有平台上运行；如果只想在 GNOME 上运行，请命名为 `16-gsettings-ui@gnome.sh`。
-- **安装一次的步骤优先幂等。** 使用存在检查、`done` 标记文件或 `rpm -q`，避免每次 `./main all` 都重新执行昂贵或有状态的操作。
-- **ShellCheck 禁用应本地化。** `.shellcheckrc` 不再全局禁用任何检查。如果某行确实需要 word splitting，请仅在该行添加 `# shellcheck disable=SC2086`。
-- **没有 CI 或部署流水线。** 这是主机本地初始化代码。唯一的"部署"就是在目标机器上运行 `main` 或 `task`。
-- **提交 `0491d9b` 的标题有误导性。** "fix: 暂时不兼容 macOS" 实际只是临时注释掉了 `.config/alacritty/alacritty.toml` 中 `[env]` 下硬编码的 `PATH`（外加 tmux gitmux 路径等微调），并不代表 macOS 支持被暂停。
-- **macOS Homebrew 路径。** macOS 上使用 Apple Silicon 标准前缀 `/opt/homebrew`，`05-packager@macos.sh` 直接运行官方安装脚本，不再通过 `sed` 打补丁。
-- **Aqua 工具。** `21-aqua.sh` 从 `ueaner/aqua` releases 安装定制的 `aqa` 二进制（不是上游 aquaproj）。然后运行 `aqua install --all`，依赖 `AQUA_GLOBAL_CONFIG` 使工具全局可用。
-- **Dotfiles 使用 Git bare 仓库。** `01-dotfiles.sh` 将 `ueaner/dotfiles` 和 `ueaner/local` 分别 clone 为 `$HOME/.dotfiles` 和 `$HOME/.dotlocal` 两个 bare 仓库，然后分别 checkout 到 `$HOME` 和 `$HOME/.local`。
-- **Taskfile-v1 已废弃。** 新增行为请只编辑 `Taskfile.yml`。
+- 只能静态检查、无法在当前平台实测的脚本（`@fedora` / `@gnome` / `@sway`），在交付说明里写明「未实测」。
+- `lib/color_test.sh` 是 UI 库输出效果的手动演示：`./lib/color_test.sh`。
 
 ## 文件布局
 
 ```text
-.
+bin/setup/
 ├── main                  # 入口
-├── Taskfile.yml          # 当前 task 包装器
-├── Taskfile-v1.yml       # 旧版 task 包装器
+├── Taskfile.yml          # 当前的 task 包装
+├── Taskfile-v1.yml       # 已废弃
 ├── README.md             # 面向用户的文档（中文）
-├── .shellcheckrc         # ShellCheck 配置
-├── AGENTS.md             # 本文档
-├── files/                # 静态配置文件
-│   ├── chrome-flags.conf
-│   └── dnf.conf
-├── lib/                  # 共享库
-│   ├── init              # 自动加载器 + 平台检测
-│   ├── array.sh
-│   ├── color.sh
-│   ├── color_test.sh
-│   ├── platform.sh
-│   └── trap.sh
-├── libexec/              # 独立辅助工具
+├── .shellcheckrc
+├── docs/                 # 本地 LLM（oMLX + Qwen4）方案 local-llm-qwen4.md、使用指南、评测脚本
+├── files/                # 静态配置：chrome-flags.conf、dnf.conf
+├── lib/                  # 被 lib/init 自动加载
+│   ├── init              # 加载器 + 平台检测
+│   ├── array.sh          # array_index_of / array_get_at（兼容 zsh 的 1-based 下标）
+│   ├── color.sh          # title/section/task/step/info/success/warn/error/note/item/spinner/progress …
+│   ├── color_test.sh     # 手动演示，不会被自动加载
+│   ├── platform.sh       # current_desktop / is_sourced
+│   └── trap.sh           # on_error / push_exit_handler / on_exit / kill_bg_jobs
+├── libexec/              # 独立的辅助可执行文件
 │   ├── dnf-util
-│   ├── frpc-sync         # Fedora: 把 aqua 安装的 frpc 同步到 /usr/local/bin（供 nobody 系统服务）
+│   ├── frpc-sync         # Fedora：把 aqua 安装的 frpc 同步到 /usr/local/bin（供 nobody 运行的系统服务使用）
 │   ├── gnome-custom-keybinding
 │   ├── gnome-shell-extensions-downloader
-│   ├── install-dmg
-│   └── kernel-broadcom-wl
-└── NN-*.sh               # 阶段脚本
+│   ├── install-dmg       # macOS：默认装到 ~/Applications
+│   ├── kernel-broadcom-wl
+│   └── pinyin-dict-import
+└── NN-*.sh               # 阶段脚本（用 `ls [0-9][0-9]-*.sh` 查看当前列表）
 ```
 
-## 添加新脚本
+## 关键脚本速记
 
-1. 选择正确的阶段编号（`0`–`5`）。
-2. 跨平台行为命名为 `NN-purpose.sh`，平台特定行为命名为 `NN-purpose@<platform>.sh`。
-3. 使用标准头部并 source `lib/init`。
-4. 使用 UI 辅助函数输出。
-5. 对新文件运行 `shellcheck`。
-6. 如果添加了 `main` 当前不匹配的新的平台后缀，请更新 `main` 中的 `PLATFORM_PATTERN`。
+- `01-dotfiles.sh`：把 `ueaner/dotfiles`、`ueaner/local` 分别 clone 成 `$HOME/.dotfiles`、`$HOME/.dotlocal` 两个 bare 仓库，再 checkout 到 `$HOME`、`$HOME/.local`。checkout 之后，用 sparse-checkout 排除根目录的 `AGENTS.md`、`README.md` 和 `docs/`。这一步必须放在 checkout 之后，并且要用 `git -C "$HOME"`，原因见脚本里的注释。
+- `02-system.sh`：**会修改系统**，包括 NOPASSWD sudoers、input 用户组、udev 规则、inotify 限制、合盖行为（macOS 上是 `pmset -c disablesleep 1`）、`earlyoom`。macOS 上还会安装 LaunchDaemon `limit.maxfiles`，在开机时设置打开文件数上限。
+- `05-packager@macos.sh`：引导安装 CLT，运行 Homebrew 官方安装脚本（前缀 `/opt/homebrew`），配置 TUNA 镜像与 `homebrew/cask` tap。
+- `21-aqua.sh`：安装定制版 `aqa`（来自 `ueaner/aqua` releases），然后执行 `aqua install --all`；依赖 `AQUA_GLOBAL_CONFIG`。
+- `22-app@macos.sh`：安装 brew 的 cask 和 formula。colima 是默认的 docker 运行时，并负责切换 docker context。
+- `34-container@macos.sh`：apple/container + socktainer，提供兼容 Docker 的 socket 和名为 `socktainer` 的 docker context，作为可选方案。
+- `35-local-llm@macos.sh`：从 DMG 安装 oMLX 并加入登录项，方案见 `docs/local-llm-qwen4.md`。
