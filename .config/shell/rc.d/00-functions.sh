@@ -105,13 +105,36 @@ jobs() {
 }
 
 telnet() {
-    if type -p telnet >/dev/null; then
-        # shellcheck disable=SC2068
-        command telnet $@
+    # 只查 PATH 中的外部命令：函数自身也叫 telnet，bash 的 type -p 遇到函数时无输出但返回 0，
+    # 会误判为已安装（macOS 默认没有 telnet）。bash 用 type -P，zsh 用 whence -p
+    local bin
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+        bin=$(whence -p telnet)
     else
-        # shellcheck disable=SC2068
-        command nc -v -z -w 3 $@
+        bin=$(type -P telnet)
     fi
+    if [[ -n "$bin" ]]; then
+        command telnet "$@"
+    else
+        command nc -v -z -w 3 "$@"
+    fi
+}
+
+# Copy local IP address
+lip() {
+    local addr ifc
+    if [[ "${OSTYPE}" == darwin* ]]; then
+        ifc=$(route -n get default 2>/dev/null | awk '/interface:/ {print $2}')
+        addr=$(ipconfig getifaddr "$ifc" 2>/dev/null)
+    else
+        addr=$(hostname -I | cut -d" " -f1)
+    fi
+    if [[ -z "$addr" ]]; then
+        echo "lip: 未找到本机 IP" >&2
+        return 1
+    fi
+    printf '%s' "$addr" | clipcopy
+    echo "$addr"
 }
 
 # tmux session attach/detach/select

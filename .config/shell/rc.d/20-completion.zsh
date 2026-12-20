@@ -45,12 +45,18 @@ ZSH_COMPCACHE="$ZSH_CACHE_DIR/zcompcache"
 autoload -Uz compinit
 
 
-# 如果 zcompdump 存在且在 24 小时内没被动过（以临时目录时间为参照），则 -C 跳过安全审计
-if [[ -s "$ZSH_COMPDUMP" && (! "$ZSH_COMPDUMP" -nt "${TMPDIR:-/tmp}") ]]; then
+# zcompdump 在 24 小时内更新过，则 -C 跳过安全审计和新补全扫描；否则完整初始化并刷新时间戳。
+# 用 glob 限定符 (N.mh-24) 按文件自身的修改时间判断。不能与 $TMPDIR 比较：
+# macOS 上 $TMPDIR 的 mtime 几乎时刻在变，dump 永远不比它新，结果总走 -C，新装工具的补全永不生效
+_compdump_fresh=("$ZSH_COMPDUMP"(N.mh-24))
+if [[ -s "$ZSH_COMPDUMP" && ${#_compdump_fresh} -gt 0 ]]; then
     compinit -C -d "$ZSH_COMPDUMP"
 else
     compinit -i -d "$ZSH_COMPDUMP"
+    # fpath 未变时 compinit 不会重写 dump，手动刷新时间戳，避免之后每次都走完整初始化
+    touch "$ZSH_COMPDUMP"
 fi
+unset _compdump_fresh
 
 # 如果二进制编译文件不存在或过期，则异步编译 zcompdump
 # 下次启动时 Zsh 会直接内存映射 .zwc 文件

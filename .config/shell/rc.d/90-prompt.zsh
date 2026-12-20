@@ -73,7 +73,9 @@ zle -N zle-line-finish
 
 # 拦截粘贴：强力移除粘贴内容前后的所有空白字符（含换行符）
 clean-bracketed-paste() {
-    setopt extended_glob # 启用高级模式匹配
+    # local_options：选项只在本函数内生效。否则粘贴一次后 extended_glob 泄漏到全局，
+    # git show HEAD^ 之类会报 "no matches found"
+    setopt local_options extended_glob
     local content
     # 1. 获取原始粘贴内容
     zle .bracketed-paste content
@@ -92,6 +94,7 @@ zle -N bracketed-paste clean-bracketed-paste
 
 # 拦截执行：执行命令前清理末尾空白，确保存入历史记录的指令纯净
 cleanup-accept-line() {
+    setopt local_options extended_glob # 下面的 ## 依赖 extended_glob
     if [[ -n "$BUFFER" ]]; then
         # 仅修剪末尾
         BUFFER="${BUFFER%%[[:space:]]##}"

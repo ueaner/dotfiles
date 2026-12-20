@@ -1,8 +1,11 @@
 # .bashrc
 
-log() {
+# 启动过程追踪日志，默认关闭：设置 SHELL_STARTUP_LOG=1 后写入 /tmp/shell.log。
+# 不能叫 log：会遮蔽 macOS 的 /usr/bin/log（log show/stream）。
+shlog() {
+    [[ -n "${SHELL_STARTUP_LOG:-}" ]] || return 0
     local file="${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}"
-    printf "[%s %s] [%s] %s\n" "$(date +"%F %T.%6N")" "$$" "${file##*/}" "$*" >>/tmp/shell.log
+    printf "[%s %s] [%s] %s\n" "$(date +"%F %T")" "$$" "${file##*/}" "$*" >>/tmp/shell.log
 }
 
 # https://shreevatsa.wordpress.com/2008/03/30/zshbash-startup-files-loading-order-bashrc-zshrc-etc/
@@ -49,7 +52,7 @@ fi
 # shellcheck disable=SC2139
 alias shrc="${EDITOR} ~/.bashrc"
 
-log "sourcing ~/.config/shell/rc.d/[0-9][0-9]*.sh"
+shlog "sourcing ~/.config/shell/rc.d/[0-9][0-9]*.sh"
 
 for rcfile in ~/.config/shell/rc.d/[0-9][0-9]*.sh; do
     # shellcheck disable=SC2086
@@ -57,7 +60,7 @@ for rcfile in ~/.config/shell/rc.d/[0-9][0-9]*.sh; do
     . $rcfile
 done
 
-log "sourced"
+shlog "sourced"
 
 alias dotfiles='git --git-dir=$HOME/.dotfiles --work-tree=$HOME'
 alias dotlocal='git --git-dir=$HOME/.dotlocal --work-tree=$HOME/.local'

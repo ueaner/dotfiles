@@ -2,12 +2,12 @@
 
 # 避免同一 Shell 进程中重复加载环境变量
 if [[ -n "${SHELL_ENV_LOADED:-}" ]]; then
-    log
+    shlog
     return
 fi
 SHELL_ENV_LOADED=1
 
-log "sourcing ~/.config/shell/env.d/[0-9][0-9]*.sh"
+shlog "sourcing ~/.config/shell/env.d/[0-9][0-9]*.sh"
 
 for envfile in ~/.config/shell/env.d/[0-9][0-9]*.sh; do
     # shellcheck disable=SC2086
@@ -15,7 +15,7 @@ for envfile in ~/.config/shell/env.d/[0-9][0-9]*.sh; do
     . $envfile
 done
 
-log "sourced"
+shlog "sourced"
 
 # SYSTEMD_LOG_LEVEL=debug /usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator
 # export $(/usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator)

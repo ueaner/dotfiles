@@ -1,5 +1,7 @@
-# Native Wayland for Firefox
-export MOZ_ENABLE_WAYLAND=1
+# Native Wayland for Firefox（仅 Linux）
+if [[ "${OSTYPE}" == linux* ]]; then
+    export MOZ_ENABLE_WAYLAND=1
+fi
 
 export AQUA_POLICY_CONFIG="$HOME/.config/aqua/policy.yaml"
 export AQUA_GLOBAL_CONFIG="" # 清空，避免重复追加

@@ -51,7 +51,7 @@ bindkey -M viins "^Y" yank
 # Yank to the system clipboard
 function vi-yank-clipcopy {
   zle vi-yank
-  printf "$CUTBUFFER" | clipcopy
+  printf '%s' "$CUTBUFFER" | clipcopy # 不能把内容当格式串：含 % 或 \ 的文本会被改坏
 }
 
 zle -N vi-yank-clipcopy

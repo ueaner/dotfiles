@@ -104,7 +104,7 @@ alias shrc="${=EDITOR} ${ZDOTDIR:-$HOME}/.zshrc"
 #     "$([[ ! -o interactive ]] && echo non-)" \
 #     "$([[ ! -o login ]] && echo non-)"
 
-log "sourcing ~/.config/shell/rc.d/[0-9][0-9]*sh"
+shlog "sourcing ~/.config/shell/rc.d/[0-9][0-9]*sh"
 
 for rcfile in ~/.config/shell/rc.d/[0-9][0-9]*sh; do
     if [[ "$rcfile" == *"autosuggestions"* ]]; then
@@ -121,7 +121,7 @@ for rcfile in ~/.config/shell/rc.d/[0-9][0-9]*sh; do
     . $rcfile
 done
 
-log "sourced"
+shlog "sourced"
 
 [[ -f $HOME/.zshrc.local ]] && . $HOME/.zshrc.local
 

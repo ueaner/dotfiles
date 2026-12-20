@@ -1,4 +1,4 @@
 # zsh profile
-log
+shlog
 
 . ~/.config/shell/env

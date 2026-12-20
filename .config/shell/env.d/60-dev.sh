@@ -1,4 +1,10 @@
 # Environment configuration for programming languages and package management tools
+
+# 密钥与代理（GITHUB_PROXY 等）必须最先加载：下文的 UV_PYTHON_INSTALL_MIRROR 等会引用它们。
+# 放在末尾时，GUI 启动的第一层 login shell 里这些值缺少代理前缀（嵌套 shell 因继承才看似正常）
+# shellcheck source=/dev/null
+[[ -f ~/.local/etc/token.sh ]] && . ~/.local/etc/token.sh
+
 #
 # - /usr/local/bin or /usr/bin - System-wide binaries
 #   - libinput-gestures
@@ -37,11 +43,10 @@
 # https://github.com/golang/go/issues/9341#issuecomment-91626818
 export GIT_TERMINAL_PROMPT=1
 
-if [[ "${OSTYPE}" == darwin* ]]; then
-    if [[ ! "$(launchctl limit maxfiles)" =~ ^[[:space:]]*maxfiles[[:space:]]+10240[[:space:]]+unlimited[[:space:]]*$ ]]; then
-        sudo launchctl limit maxfiles 10240 unlimited
-    fi
-else
+# macOS 的打开文件数上限由 LaunchDaemon limit.maxfiles 在开机时设置（02-system.sh 安装），
+# 不在 shell 启动阶段 sudo：每次重启后的第一个 shell（含非交互的）都会触发，
+# 新机器未配置 NOPASSWD 时会弹密码，launchd 环境下无 tty 直接失败
+if [[ "${OSTYPE}" != darwin* ]]; then
     ulimit -n 64000
 fi
 
@@ -178,5 +183,3 @@ export PHP_CS_FIXER_IGNORE_ENV=1
 export ANSIBLE_CONFIG=~/.local/ansible/ansible.cfg
 
 [[ -f $XDG_DATA_HOME/emsdk/emsdk_env.sh ]] && . $XDG_DATA_HOME/emsdk/emsdk_env.sh &>/dev/null
-
-[[ -f ~/.local/etc/token.sh ]] && . ~/.local/etc/token.sh

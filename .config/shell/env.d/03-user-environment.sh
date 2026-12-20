@@ -33,7 +33,7 @@ ${var_name}=${var_value}"
 
     # 只有当配置发生变化时才写入文件
     if [[ "$OLD_CONTENT" != "$NEW_CONTENT" ]]; then
-        log "Syncing $* to user environment..."
+        shlog "Syncing $* to user environment..."
         printf "%s\n" "$NEW_CONTENT" >"$ENV_FILE"
         file_updated=0
     fi

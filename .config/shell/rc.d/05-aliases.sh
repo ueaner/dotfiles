@@ -34,29 +34,29 @@ alias tsv="column -t -s $'\t'"
 
 # Stopwatch
 alias timer='echo "Timer started. Stop with Ctrl-D." && date && time cat && date'
-# Make free more user-friendly
-alias free="free -mt"
+# Make free more user-friendly (procps; macOS 没有 free)
+command -v free >/dev/null && alias free="free -mt"
 
 alias mux='tmuxinator'
 alias f='fastfetch'
 alias duf="duf -hide-mp '/run/credentials/systemd*'"
 alias dus='du -d 1 * -h | sort -h'
 
-alias grep='grep --color=auto --exclude-dir={.git}'
+# 不能写 {.git}：单元素花括号 shell 不展开，grep 收到字面量 {.git}，什么也排除不了
+alias grep='grep --color=auto --exclude-dir=.git'
 
 # Copy the last command
 alias lcp='echo -n $(fc -ln -1) | clipcopy'
 
-# Copy local IP address
-alias lip='echo -n $(hostname -I | cut -d" " -f1) | clipcopy'
+# Copy local IP address: 见 00-functions.sh 的 lip()（macOS 没有 hostname -I）
 # IP address
 alias myip="dig +short myip.opendns.com @resolver1.opendns.com"
 
 # network devices
 # ls /sys/class/net/ | grep -E '^(eth|ens|eno|esp|enp|venet|vif|wlp)'
 
-# Show active network interfaces
-alias ifactive="nmcli conn show --active"
+# Show active network interfaces (NetworkManager)
+command -v nmcli >/dev/null && alias ifactive="nmcli conn show --active"
 
 # xdebug
 alias phprofiler="php -d xdebug.profiler_enable=1"
