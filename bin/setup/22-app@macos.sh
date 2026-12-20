@@ -37,6 +37,7 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
         zed
         wetype
         appcleaner
+        colima
         # visual-studio-code
         # baidunetdisk
         # dingtalk
@@ -73,6 +74,7 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
         iproute2mac # ip, ss
         docker      # Docker CLI 客户端；socktainer 提供 Docker 兼容 socket（34-container）
         docker-compose
+        # docker-buildx # 先关闭 buildx 插件，docker build 构建很慢
         tmux
         tig
         coreutils # 对齐 Linux 环境基础命令
@@ -91,10 +93,19 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
         else
             step "brew install $pkg"
             brew install "$pkg" || warn "package 安装失败: $pkg"
+
+            case "$pkg" in
+            colima)
+                brew services start colima
+                docker context use colima
+                # docker context use socktainer
+                ;;
+            esac
         fi
     done
 
     # 注册为 docker-compose 为 docker cli 插件
     mkdir -p ~/.docker/cli-plugins
     ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" ~/.docker/cli-plugins/docker-compose
+    # ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" ~/.docker/cli-plugins/docker-buildx
 fi
