@@ -8,11 +8,13 @@ current_desktop() {
     # /usr/share/wayland-sessions/sway.desktop
     desktop=
 
-    if [[ -n "$XDG_CURRENT_DESKTOP" ]]; then
+    # :- 与 || true：main 在 set -euo pipefail 下 source 本文件；SSH 会话里没有桌面变量、
+    # pgrep 也匹配不到时，不能让 lib/init 中止
+    if [[ -n "${XDG_CURRENT_DESKTOP:-}" ]]; then
         desktop=$(tr '[:upper:]' '[:lower:]' <<<"$XDG_CURRENT_DESKTOP")
     else # ssh
         # grep -q '/usr/bin/[s]way'
-        compositor_proc=$(pgrep -ax 'gnome-shell|sway')
+        compositor_proc=$(pgrep -ax 'gnome-shell|sway') || true
         case "$compositor_proc" in
         *gnome-shell*)
             desktop=gnome

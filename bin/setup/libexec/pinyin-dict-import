@@ -78,7 +78,8 @@ for src in "$@"; do
     tmp_txt="$(mktemp "${TMPDIR:-/tmp}/pinyin-dict-import.XXXXXX")"
     dest_dict="$DICT_DIR/$name.dict"
 
-    case "${ext,,}" in
+    # 不用 ${ext,,}（Bash 4+），保持 Bash 3.2 兼容
+    case "$(tr '[:upper:]' '[:lower:]' <<<"$ext")" in
     scel)
         step "转换 $base -> 文本"
         if ! scel2org5 -o "$tmp_txt" "$src"; then

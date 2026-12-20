@@ -3,17 +3,8 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 . "$SCRIPT_DIR/lib/init"
 
-# ---------------------------------------------------------------
-# coreutils
-# ---------------------------------------------------------------
-# bash tar grep sed awk less findutils iputils diffutils
-if uubin=$(command -v coreutils 2>/dev/null); then
-    mkdir -p ~/.local/share/uutils/bin
-    # 批量建立软链接，指向 coreutils 原始文件
-    for cmd in $(coreutils --list); do
-        ln -sf "$uubin" "$HOME/.local/share/uutils/bin/$cmd"
-    done
-fi
+# GNU 基础命令由下方 brew 的 coreutils/findutils/gnu-sed 等提供，
+# 经 env.d/05-path.sh 的 gnubin 进入 PATH（uutils 已于 d9f4d9f 从 aqua 移除）
 
 # ---------------------------------------------------------------
 # brew
@@ -25,7 +16,7 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
     task "Install packages via brew (macOS)"
     CASK_PACKAGES=(
         hammerspoon
-        alacritty
+        # alacritty # Homebrew 已禁用（2026-09-01，未通过 Gatekeeper 检查）
         # kitty
         google-chrome
         wechat
@@ -33,11 +24,10 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
         dbx
         lark
         tencent-meeting
-        qq
+        # qq # Homebrew 已禁用（2026-12-02，需要签名下载链接）
         zed
         wetype
         appcleaner
-        colima
         # visual-studio-code
         # baidunetdisk
         # dingtalk
@@ -72,8 +62,11 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
 
     PACKAGES=(
         iproute2mac # ip, ss
-        docker      # Docker CLI 客户端；socktainer 提供 Docker 兼容 socket（34-container）
+        docker # Docker CLI 客户端
         docker-compose
+        # colima 是 formula（不是 cask），默认的 docker 运行时；必须排在 docker 之后，
+        # 安装钩子要用到 docker CLI。socktainer（34-container）作为可选 context 保留
+        colima
         # docker-buildx # 先关闭 buildx 插件，docker build 构建很慢
         tmux
         tig
@@ -96,9 +89,9 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
 
             case "$pkg" in
             colima)
-                brew services start colima
-                docker context use colima
-                # docker context use socktainer
+                # colima start 首次要下载 VM 镜像，context 未必立即可用，失败只告警
+                brew services start colima || warn "colima 服务启动失败"
+                docker context use colima || warn "docker context colima 尚不可用，稍后手动执行: docker context use colima"
                 ;;
             esac
         fi

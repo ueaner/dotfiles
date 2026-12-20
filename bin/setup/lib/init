@@ -38,3 +38,29 @@ fi
 # GITHUB_PROXY 等密钥定义在私有仓库的 ~/.local/etc/token.sh 中；
 # 在尚未部署 dotlocal 的机器上提供空默认值，避免 set -u 下中止
 : "${GITHUB_PROXY:=}"
+
+# ---------------------------------------------------------------
+# 首次运行：调用 main 的 shell 往往还没加载 dotfiles 的 env
+# （README 流程是 clone 后在同一个 shell 里直接运行 main），
+# PATH 里没有后续阶段才安装的 brew / aqua 及其工具。预先加入这些安装目录：
+# 目录尚不存在也无妨（命令查找会跳过），05 装完 brew、21 装完 aqua 后，
+# 后续脚本无需重新 source 就能找到 brew、aqua、uv、rustup 等。
+# ---------------------------------------------------------------
+_setup_path_dirs=("$HOME/.local/bin" "$HOME/.local/share/aquaproj-aqua/bin")
+if [[ "$KERNEL" == "darwin" ]]; then
+    _setup_path_dirs+=(/opt/homebrew/bin /opt/homebrew/sbin)
+fi
+for _d in "${_setup_path_dirs[@]}"; do
+    case ":$PATH:" in
+    *":$_d:"*) ;;
+    *) PATH="$_d:$PATH" ;;
+    esac
+done
+export PATH
+unset _d _setup_path_dirs
+
+# aqua 的全局配置由 shell env（env.d/90-apps.sh）导出；未加载 env 时给出默认值，
+# 21-aqua.sh 会再按当前主机名重新拼接
+: "${AQUA_POLICY_CONFIG:=$HOME/.config/aqua/policy.yaml}"
+: "${AQUA_GLOBAL_CONFIG:=}"
+export AQUA_POLICY_CONFIG AQUA_GLOBAL_CONFIG

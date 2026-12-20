@@ -53,6 +53,25 @@ step "Sync local and global tools via 'aqua install --all'"
 
 info "local: $SCRIPT_DIR/aqua.yaml$([[ ! -f "$SCRIPT_DIR/aqua.yaml" ]] && echo ' (not found)')"
 
+# 按当前状态重新拼接 AQUA_GLOBAL_CONFIG（规则与 env.d/90-apps.sh 一致：通用 + 桌面 + 主机）。
+# 不能沿用父 shell 的值：首次运行时它可能根本没加载 env，
+# 而且 03-hostname 可能刚改过主机名，父 shell 是按旧主机名拼的。
+aqua_global_config() {
+    local dir="$HOME/.config/aqua" result='' f
+    # macOS 上 DESKTOP=aqua，aqua.yaml 即通用配置，不能重复追加
+    for f in "$dir/aqua.yaml" "$dir/${DESKTOP:-}.yaml" "$dir/$(hostname -s).yaml"; do
+        [[ -f "$f" ]] || continue
+        case ":$result:" in
+        *":$f:"*) ;;
+        *) result="${result:+$result:}$f" ;;
+        esac
+    done
+    echo "$result"
+}
+AQUA_GLOBAL_CONFIG=$(aqua_global_config)
+export AQUA_GLOBAL_CONFIG
+unset -f aqua_global_config
+
 if [[ -z "$AQUA_GLOBAL_CONFIG" ]]; then
     info "global: \$AQUA_GLOBAL_CONFIG: (none set)"
 else

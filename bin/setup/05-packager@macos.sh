@@ -37,6 +37,9 @@ if [[ ! -x /opt/homebrew/bin/brew ]]; then
     NONINTERACTIVE=1 /bin/bash /tmp/brew-install.sh
     rm -f /tmp/brew-install.sh
     success "Brew installed $(/opt/homebrew/bin/brew --version)"
+    # 安装前 source 的 04-brew.sh 因 brew 尚不存在而跳过了 HOMEBREW_* 导出，装完再 source 一次
+    # shellcheck source=/dev/null
+    [[ -f ~/.config/shell/env.d/04-brew.sh ]] && source ~/.config/shell/env.d/04-brew.sh
 fi
 
 # HOMEBREW_NO_INSTALL_FROM_API=1 时，cask 完全依赖本地 homebrew/cask tap

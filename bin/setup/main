@@ -92,7 +92,8 @@ if [[ -z "$section" ]]; then
 
     if [[ -n "$selected" ]]; then
         # 如果选择了 section，则执行
-        $0 "$selected"
+        # 用绝对路径：以 `bash main` 启动时 $0 为 main，会走 PATH 查找而失败
+        "$MAIN_SCRIPT_DIR/main" "$selected"
     else
         # 没有选择，则显示帮助
         show_help
