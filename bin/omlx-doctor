@@ -31,8 +31,14 @@ else
     bad "服务未响应（${OMLX_URL}）。App 在运行就 'omlx start'，否则 'open -a oMLX'"
 fi
 
-if status=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/api/status") && [[ -n $status ]]; then
-    missing=$(python3 -I -c 'import json,sys;k=json.loads(sys.argv[1]).get("custom_kernels",{});print(" ".join(n for n,v in k.items() if not v.get("available")) if k else "unknown")' "$status")
+if status=$(curl -fs -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/api/status") && [[ -n $status ]]; then
+    # 响应不是预期的 JSON 时输出 "unknown"，不能让 missing 为空而误报全部可用
+    missing=$(python3 -I -c 'import json,sys
+try:
+    k=json.loads(sys.argv[1]).get("custom_kernels",{})
+except Exception:
+    print("unknown (/api/status 响应无法解析)"); sys.exit()
+print(" ".join(n for n,v in k.items() if not v.get("available")) if k else "unknown")' "$status")
     [[ -z $missing ]] && ok "Metal 内核全部可用（attention/lowbit/oqh/quant_matmul/sparse_index）" || bad "内核不可用：$missing"
     models=$(curl -s -m 3 -H "Authorization: Bearer $api_key" "$OMLX_URL/v1/models" |
         python3 -I -c 'import json,sys;print(" ".join(m["id"] for m in json.load(sys.stdin)["data"]))' 2>/dev/null)

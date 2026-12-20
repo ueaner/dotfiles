@@ -98,6 +98,8 @@ choose_provider() {
     '') printf 'official\n' ;;
     *[!0-9]*) printf '%s\n' "$choice" ;; # 名称，交由后续 case 校验
     *)
+        # 先归一化为十进制：否则 08、09 在算术上下文（含下方数组下标）中被当成非法八进制而报错
+        choice=$((10#$choice))
         if ((choice >= 1 && choice <= ${#PROVIDERS[@]})); then
             selected=${PROVIDERS[choice - 1]}
             printf '%s\n' "${selected%%|*}"

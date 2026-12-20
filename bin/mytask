@@ -52,7 +52,7 @@ ${latest_version}
 
 2. Upgrading the Kernel:
 
-    ~/bin/kernel-broadcom-wl
+    ~/bin/setup/libexec/kernel-broadcom-wl
 
     # OR
 

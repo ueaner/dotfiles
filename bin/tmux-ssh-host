@@ -1,29 +1,63 @@
 #!/usr/bin/env bash
 # 获取指定 tmux pane 中 ssh 目标主机名
+# 调用方：tmux.conf 的 automatic-rename-format（status-interval 1，即每秒执行一次）
 
-log() { printf "[%s tmux-ssh-host] %s\n" "$(date +"%F %T.%6N")" "$*" >>/tmp/xreaker.log; }
+# 调试日志：仅在设置 TMUX_SSH_HOST_DEBUG 时写入，避免无限增长
+log() {
+    [[ -n "${TMUX_SSH_HOST_DEBUG:-}" ]] || return 0
+    printf "[%s tmux-ssh-host] %s\n" "$(date +"%F %T")" "$*" >>"${TMPDIR:-/tmp/}tmux-ssh-host.log"
+}
 
 pane_pid=${1:-}
+[[ -n "$pane_pid" ]] || exit 0
 
-# 1. 找到该终端下的前台进程
+# 1. 找到该终端的前台进程：ps STAT 含 '+' 表示属于前台进程组（排除 pane 自身的 shell）
 tty_dev=$(ps -o tty= -p "$pane_pid" | tr -d ' ')
 [[ -n "$tty_dev" ]] || exit 0
 
-fg_pid=$(ps -o pid= -t "$tty_dev" | awk '$1 != '"$pane_pid"' {print $1; exit}')
+fg_pid=$(ps -o pid=,stat= -t "$tty_dev" | awk -v pane="$pane_pid" '$1 != pane && $2 ~ /\+/ {print $1; exit}')
 [[ -n "$fg_pid" ]] || exit 0
 
 # 2. 获取完整命令行并校验
 cmdline=$(ps -o args= -p "$fg_pid")
 [[ $cmdline == "ssh "* ]] || exit 0
 
-# 3. 解析 SSH 目标
-# 使用 set 将 cmdline 拆解为位置参数，$1 为 'ssh'
+# 3. 解析 SSH 目标：只保留目标之前的选项，丢弃目标之后的远端命令。
+# 不能直接在原命令行后追加 -G：`ssh host cmd -G` 中 -G 会成为远端命令的参数，
+# ssh 会真的建连并在远端执行 cmd（每秒一次）。
 # shellcheck disable=SC2086
 set -- $cmdline
-# 使用 ssh -G 获取原始（即 ssh config 中）定义的 Host 别名
-host=$("$@" -G 2>/dev/null | grep '^host ' | awk '{print $2}')
+shift # 去掉 ssh
+opts=()
+dest=
+while (($#)); do
+    case "$1" in
+    --)
+        shift
+        dest=${1:-}
+        break
+        ;;
+    -[BbcDEeFIiJLlmOoPpQRSWw])
+        # 带参数的选项（参数单独作为下一个词）
+        opts+=("$1" "${2:-}")
+        shift 2 || break
+        ;;
+    -*)
+        opts+=("$1")
+        shift
+        ;;
+    *)
+        dest=$1
+        break
+        ;;
+    esac
+done
+[[ -n "$dest" ]] || exit 0
 
-log "pane_pid: $pane_pid, fg_pid: $fg_pid, host: $host"
+# 使用 ssh -G 获取原始（即 ssh config 中）定义的 Host 别名；-G 只打印配置，不会建连
+host=$(ssh "${opts[@]}" -G "$dest" 2>/dev/null | awk '$1 == "host" {print $2; exit}')
+
+log "pane_pid: $pane_pid, fg_pid: $fg_pid, dest: $dest, host: $host"
 
 # 4. 输出并处理（去掉可能存在的 user@）
 if [[ -n "$host" ]]; then

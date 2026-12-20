@@ -72,11 +72,21 @@ mkdir -p "$ldir" || {
     exit 1
 }
 # macOS 没有 realpath，用 cd+pwd 解析绝对路径
-ldir=$(cd "$ldir" && pwd) || exit 1
+# pwd -P 取物理路径，与下文 git rev-parse --show-toplevel 的结果可比（macOS 的 /tmp 是 /private/tmp）
+ldir=$(cd "$ldir" && pwd -P) || exit 1
 cd "$ldir" || exit 1
 
 # https://gist.github.com/guitarrapc/d56a096d3283cb43da5a0a0017f6eed2#file-git-sparse-checkout-only-yaml
-git clone --filter=blob:none --no-checkout --depth 1 --sparse "$rurl" "$ldir"
+# clone 失败必须退出：否则后续 git 命令会沿目录向上找到外层仓库（$ldir 位于其他仓库内时），
+# 并改写那个仓库的 sparse-checkout 规则
+git clone --filter=blob:none --no-checkout --depth 1 --sparse "$rurl" "$ldir" || {
+    echo "git clone failed: $rurl" >&2
+    exit 1
+}
+[[ "$(git rev-parse --show-toplevel 2>/dev/null)" == "$ldir" ]] || {
+    echo "$ldir is not the root of the cloned repository" >&2
+    exit 1
+}
 echo "git sparse-checkout set only directory"
 # shellcheck disable=SC2068,SC2086
 # $@ without quotes as arguments is compatible with zsh and bash.

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Find executables in a git repository
 
-wt_root=$(git rev-parse --show-toplevel)
+wt_root=$(git rev-parse --show-toplevel) || exit
 
-git ls-files -z | while IFS= read -r -d $'\0' file; do
+# 在仓库根目录列出：git ls-files 输出的是相对当前目录的路径，
+# 在子目录中运行时与 $wt_root 拼接会全部判定为不存在
+git -C "$wt_root" ls-files -z | while IFS= read -r -d $'\0' file; do
     abs_file="$wt_root/$file"
     if [[ -x "$abs_file" ]]; then
         echo "$abs_file"

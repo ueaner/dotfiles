@@ -27,6 +27,10 @@ while [[ $# -gt 0 ]]; do
         fmt=json
         shift
         ;;
+    -h | --help)
+        help
+        exit 0
+        ;;
     *)
         plistfile=$1
         shift
@@ -40,16 +44,15 @@ if [[ -z "$plistfile" ]]; then
     exit 1
 fi
 if [[ ! -f "$plistfile" ]]; then
-    printf "The file %s does not exist.\n\n" $plistfile
+    printf "The file %s does not exist.\n\n" "$plistfile"
     help
     exit 1
 fi
 
-tmpf=$(mktemp /tmp/plist-XXX.$fmt)
-
+# 直接输出到 stdout，不用临时文件：BSD mktemp 只替换结尾的 X，
+# 模板 plist-XXX.xml 会生成字面量文件名，第二次运行即失败
 if [[ "$fmt" == "json" ]]; then
-    plutil -convert json -o "$tmpf" "$plistfile"
+    plutil -convert json -o - "$plistfile"
 else
-    plutil -convert xml1 -o "$tmpf" "$plistfile"
+    plutil -convert xml1 -o - "$plistfile"
 fi
-cat $tmpf
