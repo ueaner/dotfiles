@@ -24,10 +24,13 @@ if [[ ! -d "$HOME/.dotfiles" ]]; then
     git clone --bare https://github.com/ueaner/dotfiles.git "$HOME/.dotfiles"
     git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" checkout
     git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" config --local status.showUntrackedFiles no
+    # 仓库级文档（AGENTS.md 等）不部署到 $HOME，见 bin/setup/01-dotfiles.sh
+    git -C "$HOME" --git-dir="$HOME/.dotfiles" --work-tree="$HOME" sparse-checkout set --no-cone \
+        '/*' '!/AGENTS.md' '!/README.md' '!/docs/'
 fi
 ```
 
-2. 构建类 macOS 的 Linux 工作站环境
+2. 初始化工作站（Fedora / macOS；可在同一个 shell 中直接运行，无需先重新登录）
 
 ```bash
 ~/bin/setup/main
