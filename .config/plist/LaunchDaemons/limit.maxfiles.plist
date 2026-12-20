@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    开机时设置 launchd 的打开文件数上限（launchctl limit 不跨重启保留）.
+    取代原先在 shell 启动阶段 (env.d/60-dev.sh) 执行 sudo launchctl limit 的做法.
+
+    LaunchDaemon 必须是 root:wheel 拥有的普通文件 (不能是软链).
+    安装: ~/bin/setup/02-system.sh
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>limit.maxfiles</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/launchctl</string>
+        <string>limit</string>
+        <string>maxfiles</string>
+        <string>10240</string>
+        <string>unlimited</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>

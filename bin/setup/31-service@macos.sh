@@ -73,14 +73,20 @@ exec "$frpc_bin" "$@"
 EOF
     chmod +x /opt/homebrew/bin/frpc
 
-    if [[ -f ~/.local/etc/frp/frpc-mac26.toml ]]; then
-        ln -sf ~/.local/etc/frp/frpc-mac26.toml /opt/homebrew/etc/frpc-mac26.toml
+    # 配置按主机命名（~/.local/etc/frp/frpc-<host>.toml），plist 只引用固定路径 frpc.toml。
+    # 本机没有对应配置时不加载 plist：否则 frpc 带着不存在的 -c 启动，KeepAlive 下崩溃循环
+    frpc_conf=~/.local/etc/frp/frpc-$(hostname -s).toml
+    if [[ -f "$frpc_conf" ]]; then
+        mkdir -p /opt/homebrew/etc
+        ln -sf "$frpc_conf" /opt/homebrew/etc/frpc.toml
+        if [[ -f ~/.config/plist/LaunchAgents/org.gofrp.frpc.plist ]]; then
+            ln -sf ~/.config/plist/LaunchAgents/org.gofrp.frpc.plist ~/Library/LaunchAgents/org.gofrp.frpc.plist
+        fi
+        load_launch_agent org.gofrp.frpc ~/Library/LaunchAgents/org.gofrp.frpc.plist
+    else
+        warn "未找到本机 frpc 配置 $frpc_conf，跳过 frpc 服务"
     fi
-    if [[ -f ~/.config/plist/LaunchAgents/org.gofrp.frpc.plist ]]; then
-        ln -sf ~/.config/plist/LaunchAgents/org.gofrp.frpc.plist ~/Library/LaunchAgents/org.gofrp.frpc.plist
-    fi
-
-    load_launch_agent org.gofrp.frpc ~/Library/LaunchAgents/org.gofrp.frpc.plist
+    unset frpc_conf
 else
     error "frpc is not found"
 fi

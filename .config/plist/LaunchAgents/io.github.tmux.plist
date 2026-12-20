@@ -11,6 +11,11 @@
     KeepAlive: server 被 kill-server 等退出后由 launchd 自动拉起 (10s 节流).
     经 login shell 启动, tmux server 继承完整 PATH (状态栏 gitmux 等依赖).
 
+    若 server 已存在 (例如登录时 kitty 抢先拉起), tmux -D 会退化成客户端执行 new-session,
+    launchd 下没有 tty 而以 1 退出, KeepAlive 随即每 10s 重启一次, 形成崩溃循环.
+    因此先检测: 已有 server 就用 wait-for 挂在它上面, 直到它退出 (此时退出码 0),
+    再由 KeepAlive 重新拉起, 这一次没有 server, 由 tmux -D 接管.
+
     安装: ~/bin/setup/31-service@macos.sh
 -->
 <plist version="1.0">
@@ -22,7 +27,7 @@
         <string>/bin/zsh</string>
         <string>-l</string>
         <string>-c</string>
-        <string>exec tmux -D</string>
+        <string>tmux list-clients &gt;/dev/null 2&gt;&amp;1 &amp;&amp; exec tmux wait-for launchd-tmux-server-exit; exec tmux -D</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

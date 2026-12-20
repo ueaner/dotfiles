@@ -10,7 +10,8 @@
     <array>
         <string>/opt/homebrew/bin/frpc</string>
         <string>-c</string>
-        <string>/opt/homebrew/etc/frpc-mac26.toml</string>
+        <!-- 与主机无关的固定路径，由 31-service@macos.sh 按主机名软链到 frpc-<host>.toml -->
+        <string>/opt/homebrew/etc/frpc.toml</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

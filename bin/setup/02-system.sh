@@ -10,7 +10,9 @@ task "System Configuration"
 # ---------------------------------------------------------------
 # sudo
 # ---------------------------------------------------------------
-if ! sudo -n true 2>/dev/null; then
+# 不能用 sudo -n true 判断：sudo 凭证还在缓存期（如刚输过密码）时也会成功，从而跳过写入。
+# 直接看规则里有没有 NOPASSWD（无缓存且无 NOPASSWD 时 sudo -n -l 失败，同样进入写入分支）
+if ! sudo -n -l 2>/dev/null | grep -q 'NOPASSWD: ALL'; then
     step "Allow user to use sudo without password"
     echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee "/etc/sudoers.d/$USER"
 fi
@@ -77,4 +79,16 @@ if [[ "${OSTYPE}" == darwin* ]]; then
     # 接通电源时禁用睡眠，包括合盖触发的睡眠
     step "Disable sleep on AC power, including when the lid is closed"
     sudo pmset -c disablesleep 1
+
+    # 打开文件数上限：launchctl limit 不跨重启保留，用 LaunchDaemon 在开机时设置
+    # （取代在 shell 启动阶段 sudo，见 env.d/60-dev.sh）。LaunchDaemon 须为 root 拥有的普通文件
+    maxfiles_src=~/.config/plist/LaunchDaemons/limit.maxfiles.plist
+    maxfiles_dst=/Library/LaunchDaemons/limit.maxfiles.plist
+    if [[ -f "$maxfiles_src" ]] && ! cmp -s "$maxfiles_src" "$maxfiles_dst"; then
+        step "Install LaunchDaemon limit.maxfiles (10240 unlimited)"
+        sudo install -m 644 -o root -g wheel "$maxfiles_src" "$maxfiles_dst"
+        sudo launchctl bootout system "$maxfiles_dst" 2>/dev/null || true
+        sudo launchctl bootstrap system "$maxfiles_dst"
+    fi
+    unset maxfiles_src maxfiles_dst
 fi
