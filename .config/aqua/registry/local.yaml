@@ -151,25 +151,6 @@ packages:
       - name: dra
         src: "{{.AssetWithoutExt}}/dra"
 
-  - type: github_release
-    repo_owner: uutils
-    repo_name: coreutils
-    description: Cross-platform Rust rewrite of the GNU coreutils
-    asset: coreutils-{{.Version}}-{{.Arch}}-{{.OS}}.{{.Format}}
-    format: tar.gz
-    overrides:
-      - goos: windows
-        format: zip
-    replacements:
-      amd64: x86_64
-      arm64: aarch64
-      darwin: apple-darwin
-      linux: unknown-linux-gnu
-      windows: pc-windows-msvc
-    files:
-      - name: coreutils
-        src: "{{.AssetWithoutExt}}/coreutils"
-
   # aqua gr -l 1 'Satty-org/Satty'
   - type: github_release
     repo_owner: Satty-org
@@ -245,3 +226,18 @@ packages:
     files:
       - name: moli
         src: moli-{{.Version}}-{{.Arch}}-{{.OS}}/moli
+
+  - type: github_release
+    repo_owner: plutov
+    repo_name: oq
+    description: Terminal OpenAPI Spec viewer
+    asset: oq_{{trimV .Version}}_{{.OS}}_{{.Arch}}.{{.Format}}
+    format: tar.gz
+    windows_arm_emulation: true
+    overrides:
+      - goos: windows
+        format: zip
+    checksum:
+      type: github_release
+      asset: oq_{{trimV .Version}}_checksums.txt
+      algorithm: sha256
