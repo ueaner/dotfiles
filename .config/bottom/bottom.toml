@@ -1,0 +1,57 @@
+# btm 0.15.0+
+[flags]
+rate = "1s"
+network_use_binary_prefix = false
+
+[processes]
+unnormalized_cpu = true
+default_grouped = true
+process_command = true
+
+[network_graph]
+use_bytes = true
+
+# 忽略虚拟、回环与无线直连接口，保留其余物理网卡
+[network_graph.interface_filter]
+is_list_ignored = true
+regex = true
+list = [
+    # macOS
+    "^lo0$",
+    "^utun[0-9]+$",
+    "^awdl0$",
+    "^llw0$",
+    "^nan0$",
+    "^ap1$",
+    "^bridge0$",
+    "^anpi[0-9]+$",
+    "^gif0$",
+    "^stf0$",
+    # Linux
+    "^lo$",
+    "^docker[0-9]+$",
+    "^br-[0-9a-f]+$",
+    "^veth[0-9a-f]+$",
+    "^(tun|tap|wg)[0-9]*$",
+    "^tailscale[0-9]+$",
+]
+
+# 过滤系统内部辅助挂载点
+[disk.mount_filter]
+is_list_ignored = true
+regex = true
+list = [
+    # macOS APFS 辅助卷
+    "^/System/Volumes/(Preboot|VM|Update|xarts|iSCPreboot|Hardware)$",
+    # Linux 常见虚拟/系统挂载点
+    "^/boot/efi$",
+    "^/run(/|$)",
+    "^/var/lib/(docker|containers)(/|$)",
+    "^/snap(/|$)",
+]
+
+# 过滤 Linux loop / zram 等虚拟块设备 I/O
+[disk_io_graph.name_filter]
+is_list_ignored = true
+regex = true
+list = ["^loop[0-9]+$", "^zram[0-9]+$"]
