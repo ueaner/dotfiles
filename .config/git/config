@@ -257,6 +257,14 @@
     rebase = false
     ff = only
 
+[tag]
+	sort = -version:refname
+
+[versionsort]
+	suffix = -alpha
+	suffix = -beta
+	suffix = -rc
+
 # GIT_CURL_VERBOSE=1 GIT_TRACE=1 git clone --verbose https://github.com/coco-rs/coco.fixtures2
 # https://jonhnnyweslley.net/blog/how-to-rewrite-git-urls-to-clone-faster-and-push-safer/
 
