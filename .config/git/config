@@ -276,7 +276,8 @@
     pushInsteadOf = "github:"
     pushInsteadOf = "git://github.com/"
 
-[url "git://github.com/"]
+# GitHub 自 2022 年起关闭了 git:// 协议（9418 端口），fetch 会挂起到超时，改用 https
+[url "https://github.com/"]
 
     insteadOf = "github:"
 
@@ -286,7 +287,7 @@
     pushInsteadOf = "gist:"
     pushInsteadOf = "git://gist.github.com/"
 
-[url "git://gist.github.com/"]
+[url "https://gist.github.com/"]
 
     insteadOf = "gist:"
 
@@ -310,9 +311,10 @@
 [include]
 
     path = ~/.gitconfig.local
+# gh 走 PATH：Fedora 在 /usr/bin，macOS 来自 aqua；会命中 ~/bin/gh 包装（改用钥匙串凭据）
 [credential "https://github.com"]
 	helper =
-	helper = !/usr/bin/gh auth git-credential
+	helper = !gh auth git-credential
 [credential "https://gist.github.com"]
 	helper =
-	helper = !/usr/bin/gh auth git-credential
+	helper = !gh auth git-credential
