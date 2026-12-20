@@ -34,7 +34,7 @@ local ignoredTypes = {
 --   { type = "image", image = hs.image, thumb = "data:...", hash = "...", size = "w×h", time = n }
 local history = {}
 local nextId = 0 -- 每条分配稳定 id，面板通过 id 引用条目，避免后台新增条目导致下标错位
-local watcher, webview, lastWindow, lastApp
+local watcher, webview, lastWindow, lastApp, keyTap
 local selfChangeCount -- 自己写入剪切板时的 changeCount，用于让 watcher 跳过
 local refresh
 
@@ -259,6 +259,7 @@ local function reveal()
 end
 
 local function hide(restoreFocus)
+  if keyTap then keyTap:stop() end
   if webview and webview:isVisible() then
     webview:alpha(0):hide()
   end
@@ -332,6 +333,46 @@ local function createWebview()
     :html(readHtml())
 end
 
+-- 兜底键盘转发：面板先以 alpha 0 显示，等页面 ready 后 reveal() 才抢焦点；这段时间（或抢焦点失败时）
+-- 按键仍发给前台 App，例如浏览器正显示用户名/密码自动填充下拉框时，↑↓ 会去选浏览器的候选项。
+-- 面板可见期间用 eventtap 拦截，若面板不是 key window，则吞掉按键并直接驱动页面，同时再次尝试抢焦点
+local keyCodes = hs.keycodes.map
+local function panelHasFocus()
+  local win = webview and webview:hswindow()
+  local focused = hs.window.focusedWindow()
+  return win ~= nil and focused ~= nil and focused:id() == win:id()
+end
+
+local function onKey(event)
+  if not webview:isVisible() or panelHasFocus() then return false end
+  local code, flags = event:getKeyCode(), event:getFlags()
+  local js
+  if code == keyCodes.down or (flags.ctrl and code == keyCodes.n) then
+    js = "move(1)"
+  elseif code == keyCodes.up or (flags.ctrl and code == keyCodes.p) then
+    js = "move(-1)"
+  elseif code == keyCodes["return"] or code == keyCodes.padenter then
+    js = "choose()"
+  elseif code == keyCodes.escape then
+    hide(true)
+    return true
+  elseif flags.cmd and code == keyCodes.delete then
+    js = "if (view[sel]) send({ action: 'delete', id: view[sel].id })"
+  elseif code == keyCodes.delete then
+    js = "q.value = q.value.slice(0, -1); sel = 0; filter()"
+  elseif not (flags.cmd or flags.ctrl or flags.alt) then
+    local chars = event:getCharacters()
+    if chars and chars:match("^[%g ]+$") then
+      js = "q.value += " .. hs.json.encode({ chars }):sub(2, -2) .. "; sel = 0; filter()"
+    end
+  end
+  if not js then return false end -- 其它组合键（如 ⌘; 关闭面板）照常放行
+  webview:evaluateJavaScript(js)
+  hs.focus()
+  webview:hswindow():focus()
+  return true
+end
+
 function M.show()
   if webview:isVisible() then
     hide(true)
@@ -347,6 +388,7 @@ function M.show()
   })
   -- 先以 alpha 0 显示让 WebKit 能重绘，画完新列表后由页面发 ready 再 reveal()
   webview:alpha(0):show()
+  keyTap:start()
   webview:evaluateJavaScript("prepare(" .. hs.json.encode(payload()) .. ")")
   -- 兜底：页面没回 ready 也在 300ms 后显示
   revealTimer = hs.timer.doAfter(0.3, reveal)
@@ -362,12 +404,14 @@ end
 function M.start()
   load()
   createWebview()
+  keyTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, onKey)
   watcher = hs.pasteboard.watcher.new(onChange) -- new() 即开始监听（每 0.5s 检查一次）
   return M
 end
 
 function M.stop()
   if watcher then watcher:stop() end
+  if keyTap then keyTap:stop() end
   if webview then webview:delete() end
 end
 
