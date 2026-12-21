@@ -18,8 +18,14 @@ sync_path_to_user_environment() {
     if [[ "${OSTYPE}" == darwin* ]]; then
         # macOS: 持久化 PATH；普通变量已由 sync_vars_to_user_environment setenv
         # sudo -n：shell 启动阶段不能弹密码（新机器尚未配置 NOPASSWD、或无 tty 时会卡住/失败）
-        if [[ $synced -eq 0 ]] && ! sudo -n launchctl config user path "$PATH" 2>/dev/null; then
-            echo "05-path: PATH 已变化，持久化需要: sudo launchctl config user path \"\$PATH\"" >&2
+        # launchctl config 放到后台：曾观察到它阻塞在 open(user.plist) 上数分钟不返回，
+        # 同步调用会让新开的 shell 一起卡住。它只影响下次开机，不需要等结果
+        if [[ $synced -eq 0 ]]; then
+            if sudo -n true 2>/dev/null; then
+                (sudo -n launchctl config user path "$PATH" >/dev/null 2>&1 &)
+            else
+                echo "05-path: PATH 已变化，持久化需要: sudo launchctl config user path \"\$PATH\"" >&2
+            fi
         fi
     fi
 
@@ -27,7 +33,10 @@ sync_path_to_user_environment() {
 }
 
 # 1. 基础路径
-PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
+PATH="/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin"
+if [[ "${OSTYPE}" == darwin* ]]; then
+    PATH="/opt/homebrew/bin:$PATH"
+fi
 
 # 2. Homebrew 路径
 # HOMEBREW_PREFIX is defined in env.d/04-brew.sh
