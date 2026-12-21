@@ -2,7 +2,7 @@
 
 - **主机**：mac15（MacBookPro12,1，Fedora 45，触摸板 `bcm5974` / `usb:05ac:0273`，libinput 1.33.1）
 - **最终方案**：方案 D。把上游 sway 的提交 `d6227fe`（"Support libinputs 3fg_drag option"）移植到 Fedora 的 sway 1.12，自己编译 RPM。配置写在 `.config/sway/config.d/host-specific/mac15.conf`，重新编译用 `bin/setup/libexec/sway-3fg-rpm`。
-- **状态**：已编译并安装 `sway-1.12-2.fc45.3fg1`，配置已提交。**还需要重新登录后实测**，见 §6。
+- **状态**：已编译并安装 `sway-1.12-2.fc45.3fg1`，配置已提交。2026-12-22 重启后验收通过，见 §6。
 
 ---
 
@@ -107,9 +107,9 @@ unbindgesture swipe:3:right   # left / up / down 同样处理
 |---|---|---|
 | 编译 | 见 §5.1 的表格 | ✅ |
 | 安装 | `rpm -q sway` 为 `sway-1.12-2.fc45.3fg1`；`getcap` 仍是 `cap_sys_nice=ep` | ✅ |
-| 会话 | 重新登录后，`swaymsg -t get_inputs` 显示 `"three_finger_drag": "three_finger"`，没有配置报错 | 待验证 |
-| 功能 | 三指选中终端和浏览器里的文字；三指拖文件、窗口、滑块；拖窗口边框调整大小；抬手后接着拖 | 待验证 |
-| 交互 | 三指轻触仍是中键；四指切换工作区不受影响；三指快速一扫不再挪动窗口 | 待验证 |
+| 会话 | 重新登录后，`swaymsg -t get_inputs` 显示 `"three_finger_drag": "three_finger"`，没有配置报错 | ✅ 重启后 `bcm5974` 显示 `three_finger_drag=three_finger`；日志里没有配置错误，也没有弹出 swaynag |
+| 功能 | 三指选中终端和浏览器里的文字；三指拖文件、窗口、滑块；拖窗口边框调整大小；抬手后接着拖 | ✅ 用户实测正常 |
+| 交互 | 三指轻触仍是中键；四指切换工作区不受影响；三指快速一扫不再挪动窗口 | ✅ 用户实测正常。快速一扫偶尔多出中键点击（§3），尚未在日常使用中出现，继续观察 |
 
 ## 7. 升级
 
