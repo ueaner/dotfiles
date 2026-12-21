@@ -40,7 +40,7 @@ if [[ ! -f /usr/share/games/fortune/chinese ]]; then
     if ! grep -q 'Quote Of The Day' ~/.zshrc.local; then
         tee -a ~/.zshrc.local <<EOF
 # Quote Of The Day
-if [[ -o interactive ]]; then
+if [[ -o interactive && -t 1 ]]; then
     echo
     fortune -e chinese | cowsay | lolcat
     echo

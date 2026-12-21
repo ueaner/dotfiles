@@ -16,8 +16,8 @@ ExecStartPre=/usr/bin/sleep 1
 # Environment=AQUA_POLICY_CONFIG=%h/.config/aqua/policy.yaml
 # Running xremap without sudo
 ExecStart=-%h/bin/xremap-launcher
-StandardOutput=file:/tmp/xremap.stdout.log
-StandardError=file:/tmp/xremap.stderr.log
+StandardOutput=append:/tmp/xremap.stdout.log
+StandardError=append:/tmp/xremap.stderr.log
 Restart=always
 
 MemoryHigh=8M

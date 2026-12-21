@@ -15,7 +15,12 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-AQUA_USER=ueaner
+# 模板：@USER@ 由 31-service@fedora.sh 安装到 /usr/local/libexec 时替换为实际用户
+AQUA_USER=@USER@
+if [[ $AQUA_USER == @*@ ]]; then
+    echo "frpc-sync: run the copy installed by 31-service@fedora.sh, not the template" >&2
+    exit 1
+fi
 FRP_PKGS_REL=.local/share/aquaproj-aqua/pkgs/github_release/github.com/fatedier/frp
 DEST=/usr/local/bin/frpc
 

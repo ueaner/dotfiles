@@ -9,7 +9,7 @@ Requires=network-online.target
 StartLimitIntervalSec=10min
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 
 [Service]
 Type=simple

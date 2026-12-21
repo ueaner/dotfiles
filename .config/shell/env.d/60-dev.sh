@@ -43,11 +43,17 @@
 # https://github.com/golang/go/issues/9341#issuecomment-91626818
 export GIT_TERMINAL_PROMPT=1
 
+# git diff 默认用 difftastic。不写进 git config 的 diff.external：那样 PATH 里没有 difft 的场景
+# （ssh host cmd、cron、新机器装 aqua 之前）git diff 会直接 fatal。这里只在找得到时启用
+if command -v difft >/dev/null 2>&1; then
+    export GIT_EXTERNAL_DIFF=difft
+fi
+
 # macOS 的打开文件数上限由 LaunchDaemon limit.maxfiles 在开机时设置（02-system.sh 安装），
 # 不在 shell 启动阶段 sudo：每次重启后的第一个 shell（含非交互的）都会触发，
 # 新机器未配置 NOPASSWD 时会弹密码，launchd 环境下无 tty 直接失败
 if [[ "${OSTYPE}" != darwin* ]]; then
-    ulimit -n 64000
+    ulimit -Sn 64000 # 只调软限制：bash 下 ulimit -n 会连硬限制一起降低，且本会话无法再调回
 fi
 
 #

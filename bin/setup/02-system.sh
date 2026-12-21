@@ -37,10 +37,21 @@ if [[ "${OSTYPE}" == linux* ]]; then
         step "Add current user to the input group"
         sudo gpasswd -a "$USER" input
     fi
-    if [[ ! -f /usr/lib/udev/rules.d/99-uinput.rules ]]; then
+    # 管理员配置放 /etc（/usr/lib 归发行版和 rpm 管理）。早期版本写在 /usr/lib，存在则迁移过来；
+    # 同名文件 /etc 优先，两处都有时只是冗余
+    for sys_cfg in udev/rules.d/99-uinput.rules sysctl.d/00-inotify.conf; do
+        if [[ -f /usr/lib/$sys_cfg && ! -e /etc/$sys_cfg ]]; then
+            step "Move /usr/lib/$sys_cfg to /etc/$sys_cfg"
+            sudo mkdir -p "$(dirname "/etc/$sys_cfg")"
+            sudo mv "/usr/lib/$sys_cfg" "/etc/$sys_cfg"
+        fi
+    done
+    unset sys_cfg
+
+    if [[ ! -f /etc/udev/rules.d/99-uinput.rules ]]; then
         step "Enable uinput access for the input group via udev"
         echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' |
-            sudo tee /usr/lib/udev/rules.d/99-uinput.rules
+            sudo tee /etc/udev/rules.d/99-uinput.rules
 
         sudo udevadm control --reload && sudo udevadm trigger
     fi
@@ -48,11 +59,11 @@ if [[ "${OSTYPE}" == linux* ]]; then
     # ----------------------------------------------------------------
     # Increase inotify watch limits
     # ----------------------------------------------------------------
-    if [[ ! -f /usr/lib/sysctl.d/00-inotify.conf ]]; then
+    if [[ ! -f /etc/sysctl.d/00-inotify.conf ]]; then
         step "Fix 'too many open files' by increasing inotify limits"
-        printf "user.max_inotify_instances = 1024\nuser.max_inotify_watches = 65536" |
-            sudo tee /usr/lib/sysctl.d/00-inotify.conf
-        sudo sysctl -p /usr/lib/sysctl.d/00-inotify.conf
+        printf "user.max_inotify_instances = 1024\nuser.max_inotify_watches = 65536\n" |
+            sudo tee /etc/sysctl.d/00-inotify.conf
+        sudo sysctl -p /etc/sysctl.d/00-inotify.conf
     fi
 
     # ----------------------------------------------------------------

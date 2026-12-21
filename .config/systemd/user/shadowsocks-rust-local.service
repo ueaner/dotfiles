@@ -16,6 +16,6 @@ WantedBy=default.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/env ssservice local --log-without-time -c %h/.local/etc/shadowsocks-rust-local.json
-StandardOutput=file:/tmp/shadowsocks-rust.stdout.log
-StandardError=file:/tmp/shadowsocks-rust.stderr.log
+StandardOutput=append:/tmp/shadowsocks-rust.stdout.log
+StandardError=append:/tmp/shadowsocks-rust.stderr.log
 Restart=always

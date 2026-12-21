@@ -33,7 +33,8 @@ for uuid in "${extensions[@]}"; do
 
     # unzip -q $uuid.shell-extension.zip -d $HOME/.local/share/gnome-shell/extensions/$uuid
     gnome-extensions install --force "$HOME/.cache/archives/$uuid.shell-extension.zip"
-    gnome-extensions enable "$uuid" >/dev/null 2>&1
+    # 新装的扩展要重新登录后才会被 shell 加载，此前 enable 可能失败，不能中止 main
+    gnome-extensions enable "$uuid" >/dev/null 2>&1 || true
 
     info "$uuid installed."
 done

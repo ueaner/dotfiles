@@ -3,8 +3,8 @@
 #---------------------------------------------------------------
 setopt prompt_subst # 允许在 PROMPT 中动态解析变量
 
-# 初始光标样式设置为垂直条 (beam)
-echo -ne '\e[6 q'
+# 初始光标样式设置为垂直条 (beam)；没有 tty 时不输出，以免污染 zsh -ic 的输出
+[[ -t 1 ]] && echo -ne '\e[6 q'
 
 # 定义提示符符号
 export PROMPT_DEFAULT_SYMBOL=${PROMPT_DEFAULT_SYMBOL:-$}

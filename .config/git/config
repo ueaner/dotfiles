@@ -170,8 +170,8 @@
 
     colorMoved = default
     tool = difft
-    # Difftastic By Default
-    external = difft
+    # Difftastic By Default：由 env.d/60-dev.sh 在 difft 可用时导出 GIT_EXTERNAL_DIFF，
+    # 不在这里写 external = difft（找不到 difft 时 git diff 会 fatal）
 
 [diff "bin"]
 

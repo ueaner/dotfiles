@@ -5,41 +5,29 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 task "Configure auto-start service (Fedora)"
 
+# 确保 user 服务开机自启并运行；已在运行时重启一次以应用配置变更
 service_restart_or_enable() {
-    [[ -z $1 ]] && return 1
+    local unit=${1:-}
+    [[ -n $unit ]] || return 1
     systemctl --user daemon-reload
-    SERVICE_NAME="$1"
-    if systemctl --user is-active --quiet "$SERVICE_NAME"; then
-        systemctl --user restart "$SERVICE_NAME"
+    systemctl --user enable "$unit"
+    if systemctl --user is-active --quiet "$unit"; then
+        systemctl --user restart "$unit"
     else
-        systemctl --user enable --now "$SERVICE_NAME"
+        systemctl --user start "$unit"
     fi
 }
 
-# 如果文件不同则覆盖
-# 使用示例：
-#   sync_file "源文件" "目标文件"
-sync_file() {
-    local src="$1"
-    local dest="$2"
-
-    # 1. 源文件必须存在且是普通文件
-    if [[ -z "$src" || ! -f "$src" ]]; then
-        echo "Error: Source file '$src' does not exist." >&2
+# 以 root 安装文件，内容或属主/权限不一致时才覆盖；有变更返回 0，无变更返回 1
+# 用法：sudo_install_if_changed <mode> <owner:group> <src> <dest>
+# 目标文件可能是 root 私有的（如含 token 的 frpc.toml，0640），比较也必须走 sudo
+sudo_install_if_changed() {
+    local mode=$1 owner=$2 src=$3 dest=$4
+    if sudo cmp -s "$src" "$dest" &&
+        [[ "$(sudo stat -c '%a %U:%G' "$dest")" == "$mode $owner" ]]; then
         return 1
     fi
-    if [[ -z "$dest" ]]; then
-        echo "Destination file cannot be empty. (src: $src)" >&2
-        return 2
-    fi
-
-    # 2. 如果目标文件不存在，或者内容不一致，则执行拷贝
-    if ! cmp -s "$src" "$dest" 2>/dev/null; then
-        # 确保目标文件夹存在（防止 cp 失败）
-        mkdir -p "$(dirname "$dest")"
-
-        cp "$src" "$dest"
-    fi
+    sudo install -D -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$src" "$dest"
 }
 
 # ---------------------------------------------------------------
@@ -87,51 +75,51 @@ service_restart_or_enable gost.service
 # ---------------------------------------------------------------
 # frpc 用作系统服务，以便在未登陆系统的情况下，也可以提供服务
 step "Configure and enable frpc.service (system service)"
-if aqua which frpc &>/dev/null; then
+# 运行时取主机名：$HOSTNAME 在 bash 启动时就固定了，03-hostname.sh 刚改过主机名时是旧值
+frpc_conf=~/.local/etc/frp/frpc-$(hostname -s).toml
+if ! aqua which frpc &>/dev/null; then
+    warn "frpc 未安装（aqua which frpc 失败），跳过 frpc 系统服务"
+elif [[ ! -f $frpc_conf ]]; then
+    warn "本机没有 frpc 配置 ${frpc_conf}，跳过 frpc 系统服务"
+else
     # 二进制：拷贝真实文件到 /usr/local/bin（服务以 nobody 运行，读不到用户家目录
     # 里的 aqua 代理/配置）；frpc-sync.path 监听 aqua pkgs 目录，升级后自动同步，
-    # 无需为重跑本脚本
-    sudo install -Dm755 "$SCRIPT_DIR/libexec/frpc-sync" /usr/local/libexec/frpc-sync
+    # 无需重跑本脚本。frpc-sync 中的 @USER@ 部署时替换为当前用户
+    frpc_tmp=$(mktemp)
+    sed "s|@USER@|$USER|g" "$SCRIPT_DIR/libexec/frpc-sync" >"$frpc_tmp"
+    sudo_install_if_changed 755 root:root "$frpc_tmp" /usr/local/libexec/frpc-sync || true
 
-    # 配置文件更新
-    sync_file "$HOME/.local/etc/frp/frpc-$HOSTNAME.toml" /usr/local/etc/frpc.toml
+    # 配置含 token：root 拥有、仅 nobody 组可读
+    frpc_changed=0
+    sudo_install_if_changed 640 root:nobody "$frpc_conf" /usr/local/etc/frpc.toml && frpc_changed=1
 
     # 服务文件更新（frpc + 二进制自同步单元）
     units_updated=0
     for unit in frpc.service frpc-sync.service; do
-        if [[ -f ~/.config/systemd/system/$unit ]] &&
-            ! cmp -s ~/.config/systemd/system/$unit /etc/systemd/system/$unit 2>/dev/null; then
-            sudo cp ~/.config/systemd/system/$unit /etc/systemd/system/$unit
+        sudo_install_if_changed 644 root:root ~/.config/systemd/system/$unit /etc/systemd/system/$unit &&
             units_updated=1
-        fi
     done
-    # frpc-sync.path 是模板：@HOME@ 部署时替换为实际家目录，避免写死用户名
-    path_unit=$(mktemp)
-    sed "s|@HOME@|$HOME|g" ~/.config/systemd/system/frpc-sync.path >"$path_unit"
-    if ! cmp -s "$path_unit" /etc/systemd/system/frpc-sync.path 2>/dev/null; then
-        sudo cp "$path_unit" /etc/systemd/system/frpc-sync.path
-        units_updated=1
-    fi
-    rm -f "$path_unit"
+    # frpc-sync.path 是模板：@HOME@ 部署时替换为实际家目录
+    sed "s|@HOME@|$HOME|g" ~/.config/systemd/system/frpc-sync.path >"$frpc_tmp"
+    sudo_install_if_changed 644 root:root "$frpc_tmp" /etc/systemd/system/frpc-sync.path && units_updated=1
+    rm -f "$frpc_tmp"
     if [[ $units_updated -eq 1 ]]; then
         sudo systemctl daemon-reload
+        # [Install] 段可能变了（如 WantedBy），reenable 刷新 .wants 软链
+        sudo systemctl reenable frpc.service frpc-sync.path
     fi
 
     # 立即同步一次（含首次部署）；二进制有变更时 frpc-sync 会重启 frpc
     sudo /usr/local/libexec/frpc-sync
 
-    # 服务启动
-    if [[ -f /etc/systemd/system/frpc-sync.path ]]; then
-        sudo systemctl enable --now frpc-sync.path
-    fi
-    if systemctl is-active --quiet frpc.service; then
+    sudo systemctl enable --now frpc-sync.path frpc.service
+    if [[ $frpc_changed -eq 1 || $units_updated -eq 1 ]]; then
         sudo systemctl restart frpc.service
-    else
-        sudo systemctl enable --now frpc.service
     fi
-else
-    error "frpc is not found"
+    unset frpc_tmp frpc_changed units_updated unit
 fi
+unset frpc_conf
+unset -f service_restart_or_enable sudo_install_if_changed
 
 # ---------------------------------------------------------------
 # nginx

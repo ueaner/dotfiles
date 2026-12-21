@@ -17,5 +17,5 @@ ExecStart=-/usr/bin/ydotoold
 ExecReload=/usr/bin/kill -HUP $MAINPID
 KillMode=process
 TimeoutSec=180
-StandardOutput=file:/tmp/ydotool.stdout.log
-StandardError=file:/tmp/ydotool.stderr.log
+StandardOutput=append:/tmp/ydotool.stdout.log
+StandardError=append:/tmp/ydotool.stderr.log

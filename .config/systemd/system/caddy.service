@@ -33,4 +33,4 @@ ProtectSystem=full
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

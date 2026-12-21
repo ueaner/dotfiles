@@ -24,8 +24,11 @@ if [[ -n "$FZF_BIN" ]]; then
         fi
     fi
 
-    # 2. 加载缓存
-    [[ -f "$FZF_CACHE" ]] && . "$FZF_CACHE"
+    # 2. 加载缓存。zsh 在没有 tty 时（zsh -i -c、ssh host zsh -ic）不启用 zle，
+    # fzf 的 init 恢复选项时会报 can't change option: zle，此时键绑定本来也用不上
+    if [[ -f "$FZF_CACHE" ]] && { [[ -z "$ZSH_VERSION" ]] || [[ -o zle ]]; }; then
+        . "$FZF_CACHE"
+    fi
     unset FZF_CACHE
 fi
 unset FZF_BIN
