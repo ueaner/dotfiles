@@ -120,7 +120,7 @@ bin/setup/
 ├── README.md             # 面向用户的文档（中文）
 ├── .shellcheckrc
 ├── docs/                 # 本地 LLM（oMLX + Qwen4）方案 local-llm-qwen4.md、使用指南、评测脚本
-├── files/                # 静态配置：chrome-flags.conf、dnf.conf
+├── files/                # 静态文件：chrome-flags.conf、dnf.conf、sway-3fg-drag.patch（上游 sway 三指拖移补丁）
 ├── lib/                  # 被 lib/init 自动加载
 │   ├── init              # 加载器 + 平台检测
 │   ├── array.sh          # array_index_of / array_get_at（兼容 zsh 的 1-based 下标）
@@ -135,7 +135,8 @@ bin/setup/
 │   ├── gnome-shell-extensions-downloader
 │   ├── install-dmg       # macOS：默认装到 ~/Applications
 │   ├── kernel-broadcom-wl
-│   └── pinyin-dict-import
+│   ├── pinyin-dict-import
+│   └── sway-3fg-rpm      # Fedora：把三指拖移补丁打进 sway SRPM 并编译（docs/sway-3fg-drag.md）
 └── NN-*.sh               # 阶段脚本（用 `ls [0-9][0-9]-*.sh` 查看当前列表）
 ```
 

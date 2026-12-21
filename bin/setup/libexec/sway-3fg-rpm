@@ -19,7 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PATCH="$SCRIPT_DIR/../files/sway-3fg-drag.patch"
 WORK=~/.cache/sway-3fg
 TOP=$WORK/rpmbuild
-# dnf-util 的 exclude=kernel* 会挡住 rpm-build 依赖的 kernel-srpm-macros
+# dnf.conf 有意 exclude=kernel*（锁定内核），也会挡住 rpm-build 依赖的 kernel-srpm-macros；只在本脚本的安装中临时解除
 DNF_OPTS=(-y --setopt=disable_excludes=main)
 
 install=false
@@ -87,8 +87,9 @@ rpmbuild -bb --define "_topdir $TOP" "$spec" >"$WORK/build.log" 2>&1 ||
         exit 1
     }
 rpm_file=$(find "$TOP/RPMS" -name 'sway-[0-9]*.3fg1.*.rpm' ! -name '*debug*' | head -1)
-# 确认补丁真的编进去了：命令表里有 three_finger_drag
-if ! rpm2cpio "$rpm_file" | cpio -i --quiet --to-stdout ./usr/bin/sway | grep -aq three_finger_drag; then
+# 确认补丁真的编进去了：命令表里有 three_finger_drag。
+# 用 grep -c 读完整个输入：grep -q 提前退出会让 cpio 收到 SIGPIPE，在 pipefail 下误判为失败
+if ! rpm2cpio "$rpm_file" | cpio -i --quiet --to-stdout ./usr/bin/sway | grep -ac three_finger_drag >/dev/null; then
     error "编出的 sway 不含 three_finger_drag，补丁未生效，见 $WORK/build.log"
     exit 1
 fi
