@@ -195,7 +195,7 @@
 | M3 | 按设计 | 只补充注释，`dpms` 改为 `power` |
 | M4 | 已修 | `gnome-extensions enable … \|\| true` |
 | L1 | 已修 | 系统单元统一为 `WantedBy=multi-user.target` |
-| L2 | 已修 | user 单元的日志从 `file:` 改为 `append:` |
+| L2 | 已修 | user 单元和系统 `frpc.service` 的日志从 `file:` 改为 `append:`（mac15 上实测到重启后新日志覆盖开头、旧日志尾部残留） |
 | L3 | 已修 | 改为写入 `/etc`，旧的 `/usr/lib` 文件存在时迁移过来；inotify 配置末尾补上换行 |
 | L4 | 已修 | 改为 `ulimit -Sn` |
 | L5 | 已修 | `/opt/homebrew/bin` 只在 darwin 上加入 PATH |

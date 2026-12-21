@@ -14,8 +14,8 @@ WantedBy=multi-user.target
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/frpc -c /usr/local/etc/frpc.toml
-StandardOutput=file:/tmp/frpc.stdout.log
-StandardError=file:/tmp/frpc.stderr.log
+StandardOutput=append:/tmp/frpc.stdout.log
+StandardError=append:/tmp/frpc.stderr.log
 User=nobody
 Group=nobody
 Restart=on-failure
