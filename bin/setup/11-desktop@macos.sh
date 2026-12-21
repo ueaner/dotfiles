@@ -80,30 +80,31 @@ defaults write NSGlobalDomain InitialKeyRepeat -int 15
 # Tap to click、Dragging 与 Drag Lock（Dragging style 在 System Settings -> Accessibility -> Pointer Control -> Trackpad Options）:
 # Dragging style 三选一，Dragging + DragLock 为「With Drag Lock」，需同时关闭 Three Finger Drag。
 
-# 内置 / USB 触控板:
-defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
-defaults write com.apple.AppleMultitouchTrackpad Dragging -bool true
-defaults write com.apple.AppleMultitouchTrackpad DragLock -bool true
-defaults write com.apple.AppleMultitouchTrackpad TrackpadThreeFingerDrag -bool false
+# 当前使用「Three Finger Drag」（两个触控板域：内置/USB、蓝牙妙控板）:
+# 三指移动 = 按住左键移动；Dragging style 三选一，开启三指拖移时须关闭 Dragging / DragLock。
+# 在 System Settings 中开启 Three Finger Drag 会自动把三指扫动手势改为四指，defaults write 不会联动，
+# 这里手动把三指扫动让给拖移，切换桌面 / Mission Control 只用四指（四指手势为 2）。
+for d in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
+    defaults write "$d" Clicking -bool true
+    defaults write "$d" Dragging -bool false
+    defaults write "$d" DragLock -bool false
+    defaults write "$d" TrackpadThreeFingerDrag -bool true
+    defaults write "$d" TrackpadThreeFingerHorizSwipeGesture -int 0
+    defaults write "$d" TrackpadThreeFingerVertSwipeGesture -int 0
+    defaults write "$d" TrackpadFourFingerHorizSwipeGesture -int 2
+    defaults write "$d" TrackpadFourFingerVertSwipeGesture -int 2
+done
+unset d
+# -currentHost 下另有一份系统维护的对应值，一并写入；重新登录后若仍未生效，
+# 到 Trackpad Options 手动切换一次 Dragging style 即可同步。
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerDragGesture -bool true
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerHorizSwipeGesture -int 0
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerVertSwipeGesture -int 0
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerVertSwipeGesture -int 2
 
-# 蓝牙妙控板:
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Dragging -bool true
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad DragLock -bool true
-defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad TrackpadThreeFingerDrag -bool false
-
-# 改用「Three Finger Drag」时，替换上面两组为下面的配置（两个触控板域都要写）:
-# 在 System Settings 中开启 Three Finger Drag 会自动把三指扫动手势改为四指，defaults write 不会联动，需要手动关闭三指扫动。
-# -currentHost 下另有一份系统维护的对应值，重新登录后若 Dragging style 未生效，到 Trackpad Options 手动切换一次即可同步。
-# for d in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultitouch.trackpad; do
-#     defaults write "$d" Dragging -bool false
-#     defaults write "$d" DragLock -bool false
-#     defaults write "$d" TrackpadThreeFingerDrag -bool true
-#     # 三指扫动让给拖移，切换全屏应用 / Mission Control 只用四指（四指手势需为 2）
-#     defaults write "$d" TrackpadThreeFingerHorizSwipeGesture -int 0
-#     defaults write "$d" TrackpadThreeFingerVertSwipeGesture -int 0
-#     defaults write "$d" TrackpadFourFingerHorizSwipeGesture -int 2
-#     defaults write "$d" TrackpadFourFingerVertSwipeGesture -int 2
-# done
+# 改回「With Drag Lock」（轻触拖移 + 拖移锁定）时，上面循环改为:
+#   Dragging / DragLock -bool true，TrackpadThreeFingerDrag -bool false，
+#   三指扫动手势恢复为 2；-currentHost 的 threeFingerDragGesture 改为 false
 
 note "深色模式在应用重启后生效；键盘重复、语言区域和触控板设置需注销并重新登录后生效"
