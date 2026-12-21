@@ -148,10 +148,16 @@ fi
 #   metalink=
 #   baseurl=<mirror>...
 # $1: 官方 baseurl 前缀  $2: 镜像 baseurl 前缀  $3...: vendor repo 文件
+#
+# 只覆盖二进制仓库，-source / -debuginfo 仓库保留官方 metalink：
+# vendor 文件里这类仓库被注释的 #baseurl 是旧布局（如 updates 的 .../SRPMS/，
+# 实际为 .../source/tree/），镜像站也通常不同步 debug 目录，生成的地址会 404
+# （USTC、TUNA 实测）。这些仓库默认禁用，只在 dnf download --source 等场合用到。
 generate_mirror_override() {
     local upstream=$1 target=$2
     shift 2
     awk -v upstream="#baseurl=${upstream}" -v target="$target" '
+        /^\[.*-(source|debuginfo)\]$/ { id = ""; next }
         /^\[.*\]$/ { id = $0; next }
         index($0, upstream) == 1 && id != "" {
             printf "%s\nmetalink=\nbaseurl=%s%s\n\n", id, target, substr($0, length(upstream) + 1)

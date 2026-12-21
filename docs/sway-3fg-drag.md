@@ -132,9 +132,9 @@ Release 写成 `2.fc45.3fg1`，标记放在发行版后缀之后：
 - **换回官方包**：`sudo dnf distro-sync sway`，同时删掉配置里的 `three_finger_drag` 和 `unbindgesture` 几行，否则官方 1.12 会报配置错误。
 - **永久卸载**：在上一步的基础上，再删掉 `libexec/sway-3fg-rpm` 和 `files/sway-3fg-drag.patch`。它们不在任何 setup 阶段中自动执行，所以删掉后不会被重新安装。
 
-## 9. 顺带发现的 dotfiles 问题（未修）
+## 9. 顺带发现的 dotfiles 问题
 
-- `dnf-util` 生成的镜像覆盖配置，把 `updates-source` 指向了 USTC 上不存在的 `updates/45/Everything/SRPMS/`。
+- （已修）`dnf-util` 生成的镜像覆盖配置把 `updates-source` 指向了 USTC 上不存在的 `updates/45/Everything/SRPMS/`。现在只覆盖二进制仓库，`-source` 和 `-debuginfo` 仓库保留官方 metalink。
 
 ## 参考
 
