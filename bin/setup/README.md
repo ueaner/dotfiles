@@ -73,7 +73,41 @@
 
 2. 网络排障
 
-针对 `Intel Mac + Fedora` 的无线网卡驱动一键修复。
+**Intel Mac + Fedora 更新后能扫描 Wi-Fi，但连接多个热点都超时**
+
+2026-12-22 在 Fedora 45 上遇到此问题。Broadcom BCM43602 使用 `brcmfmac` 驱动，
+日志中出现 `Associated with`，约 10 秒后报 `Authentication with … timed out`。
+先检查认证日志和软件版本，暂不运行驱动修复工具 `libexec/kernel-broadcom-wl`。
+
+```sh
+rpm -q wpa_supplicant NetworkManager
+journalctl -b -u wpa_supplicant --no-pager | tail -50
+dnf list --showduplicates wpa_supplicant
+```
+
+本次更新将 `wpa_supplicant` 从 `2.11-13.fc45` 升至 `2.12.1-1.fc45`。
+内核和无线固件未变，保留新版 NetworkManager，仅回退认证软件并重启服务后就恢复了连接。
+这表明问题很可能与新版 `wpa_supplicant` 有关。
+
+如果版本和症状吻合，可用手机 USB 网络共享下载旧包。确认 DNF 提示的目标版本是此前可用的版本后再继续。
+
+```sh
+sudo dnf downgrade wpa_supplicant
+sudo systemctl restart wpa_supplicant
+nmcli device status
+```
+
+确认 Wi-Fi 显示 `connected`，再断开 USB 共享测试上网，避免流量仍走手机网络。
+本次无需重启电脑，指定无线接口后能 ping 通网关和公网地址。
+
+如需临时锁定已验证的版本，运行 `sudo dnf versionlock add wpa_supplicant`，
+用 `dnf versionlock list` 检查。锁定也会阻止安全更新，准备测试修复版时解除锁定并升级。
+
+```sh
+sudo dnf versionlock delete wpa_supplicant
+sudo dnf upgrade wpa_supplicant
+sudo systemctl restart wpa_supplicant
+```
 
 3. 触控板排障
 
