@@ -201,7 +201,7 @@
 | L5 | 已修 | `/opt/homebrew/bin` 只在 darwin 上加入 PATH |
 | L6 | 已修 | `frpc-sync` 改为 `@USER@` 模板，安装时替换；直接运行模板会报错退出 |
 | L7 | 部分修复 | 补上 `enable`，并改用局部变量；每次运行重启服务以应用配置的行为保留 |
-| L8 | 待执行 | 需要在 mac15 上删除 `/usr/local/etc/frpc.toml.bak.*` |
+| L8 | 已处理 | mac15 上已删除 `/usr/local/etc/frpc.toml.bak.zgcx8U` |
 | L9 | 已修 | fzf init 只在 zle 可用时加载；光标转义只在有 tty 时输出；`41-terminal@fedora.sh` 生成的 fortune 片段补上 `-t 1` 判断 |
 
 **验证**：
@@ -209,6 +209,14 @@
   - setup 的 shellcheck 没有新增 warning；改动的 shell 文件都通过了 `bash -n` 和 `zsh -n`。
   - `sudo_install_if_changed` 在 `set -euo pipefail` 加 errtrace 下做了单元测试，覆盖首次安装、内容不变、权限漂移、内容变化、在循环中使用这几种情况。
   - `.zshenv` 的补 PATH 逻辑用 `env -i` 测试过：PATH 被补上，AQUA 变量被设置，difft 可以找到；PATH 里已有 `~/bin` 时不会改动。
-- 未完成：还没有部署到 mac15 上实测，因为写远程主机的操作需要用户授权。
+- mac15 实测（经用户授权后部署）：
+  - `01-dotfiles.sh`：sparse-checkout 已生效，`~/AGENTS.md` 和 `~/docs` 已移除。
+  - `02-system.sh`：rc=0。
+  - `./main service`：rc=0。frpc 配置为 `root:nobody 0640`；frpc-sync 及其 path 单元已部署并启用；frpc 和 frpc-sync.path 的 `.wants` 软链已从 `default.target` 迁到 `multi-user.target`；frpc 重启后代理连接成功；再跑一次没有任何变更、frpc 也没有重启（幂等）。
+  - 非交互 shell：`zsh -c` 能拿到 PATH、AQUA 变量、difft 和 aqua。
+  - `git diff` 正常；交互 shell 中 `GIT_EXTERNAL_DIFF=difft`。
+  - `zsh -ic`：管道调用时没有输出干扰；在 tty 下 fzf 键绑定正常加载。
+  - bash 下的硬限制保持 524288；PATH 和 environment.d 里都不再有 homebrew。
+  - `~/.zshrc.local` 的 fortune 片段已同步补上 `-t 1` 判断。
 
-**旁支发现（macOS）**：在 mac26 上，`sudo -n launchctl config user path "$PATH"` 现在会一直卡住（`timeout 8` 返回 124）。`env.d/05-path.sh` 会在 PATH 变化时调用它，因此新开交互 shell 时可能会卡住。尚未排查。
+**旁支发现（macOS）**：在 mac26 上，`sudo -n launchctl config user path` 曾阻塞在 open(user.plist) 上数分钟（用 sample 抓到的栈：`_CFStreamOpen` → `fileOpen` → `open`）。杀掉所有卡住的 launchctl 进程后，同一命令 0.07s 就返回了，之后无法复现。已排除 flock（持有排他锁时它不会阻塞）和第三方 Endpoint Security 客户端，根因未确定。缓解措施：`env.d/05-path.sh` 改为在后台执行这条命令，不再阻塞 shell 启动。
