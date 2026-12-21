@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# 重新编译带三指拖移补丁的 sway RPM（Fedora）
+#
+# sway 1.12 没有 three_finger_drag 配置项；上游 d6227fe 已合入（sway 1.13 起原生支持）。
+# 本脚本把该提交（files/sway-3fg-drag.patch）打进 Fedora 当前的 sway SRPM 并编译。
+# Release 追加 .3fg1（如 1.12-2.fc45.3fg1）：比同版本官方包新，但 Fedora 的任何
+# 后续更新（1.12-3、1.13、下一个 fcNN）都会自动替换它，不阻挡升级。
+# 被替换后 sway 会对 three_finger_drag 报配置错误，重跑本脚本即可。
+# 方案说明见 docs/sway-3fg-drag.md。
+#
+# 用法：sway-3fg-rpm [-i]
+#   -i  编译后安装 sway 主包（只替换 sway，不装 config-*/wallpapers 子包）
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+. "$SCRIPT_DIR/../lib/init"
+
+PATCH="$SCRIPT_DIR/../files/sway-3fg-drag.patch"
+WORK=~/.cache/sway-3fg
+TOP=$WORK/rpmbuild
+# dnf-util 的 exclude=kernel* 会挡住 rpm-build 依赖的 kernel-srpm-macros
+DNF_OPTS=(-y --setopt=disable_excludes=main)
+
+install=false
+while getopts ":ih" opt; do
+    case $opt in
+    i) install=true ;;
+    h)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+    *)
+        error "Invalid option: -${OPTARG}"
+        exit 1
+        ;;
+    esac
+done
+
+task "Build sway with three_finger_drag (upstream d6227fe)"
+
+# 官方 sway 已原生支持时不需要本脚本
+if man 5 sway-input 2>/dev/null | grep -q three_finger_drag &&
+    ! rpm -q sway | grep -q '\.3fg'; then
+    success "已安装的官方 sway 原生支持 three_finger_drag，无需编译；可删除本脚本与补丁"
+    exit 0
+fi
+
+for pkg in rpm-build rpmdevtools; do
+    rpm --quiet -q "$pkg" || sudo dnf install "${DNF_OPTS[@]}" "$pkg"
+done
+
+step "Download sway SRPM"
+rm -rf "$WORK" && mkdir -p "$WORK"
+# 镜像覆盖可能没有 source 仓库的路径；失败时改用官方 metalink
+if ! (cd "$WORK" && dnf download --source sway); then
+    warn "镜像下载失败，改用 Fedora 官方 metalink"
+    (cd "$WORK" && dnf download --source sway \
+        --setopt=fedora-source.baseurl= \
+        --setopt="fedora-source.metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-source-\$releasever&arch=source" \
+        --setopt=updates-source.baseurl= \
+        --setopt="updates-source.metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-source-f\$releasever&arch=source")
+fi
+srpm=$(find "$WORK" -maxdepth 1 -name 'sway-*.src.rpm' | head -1)
+info "$(basename "$srpm")"
+
+step "Patch spec"
+rpm -i --define "_topdir $TOP" "$srpm"
+cp "$PATCH" "$TOP/SOURCES/sway-3fg-drag.patch"
+spec=$TOP/SPECS/sway.spec
+sed -i -E \
+    -e 's/^(Release:\s*\S*%\{\?dist\})$/\1.3fg1/' \
+    -e '/^Source0:/i Patch90:        sway-3fg-drag.patch' \
+    -e 's/^#autopatch -p1 -M99$/%autopatch -p1 -M99/' "$spec"
+# 编号须 <= 99：Fedora spec 用 %autopatch -M99 只应用 99 号以内的补丁
+# spec 结构变了就停下来人工处理，不要编出一个没打补丁的包
+grep -qE '^Release:.*\.3fg1$' "$spec" || { error "Release 未能追加 .3fg1，spec 结构已变化"; exit 1; }
+grep -q '^%autopatch' "$spec" || { error "spec 中找不到 %autopatch，补丁不会被应用"; exit 1; }
+
+step "Install build dependencies"
+sudo dnf builddep "${DNF_OPTS[@]}" "$spec"
+
+step "rpmbuild (several minutes)"
+rpmbuild -bb --define "_topdir $TOP" "$spec" >"$WORK/build.log" 2>&1 ||
+    {
+        error "编译失败，见 $WORK/build.log"
+        exit 1
+    }
+rpm_file=$(find "$TOP/RPMS" -name 'sway-[0-9]*.3fg1.*.rpm' ! -name '*debug*' | head -1)
+# 确认补丁真的编进去了：命令表里有 three_finger_drag
+if ! rpm2cpio "$rpm_file" | cpio -i --quiet --to-stdout ./usr/bin/sway | grep -aq three_finger_drag; then
+    error "编出的 sway 不含 three_finger_drag，补丁未生效，见 $WORK/build.log"
+    exit 1
+fi
+success "$rpm_file"
+
+if $install; then
+    step "Install $(basename "$rpm_file")"
+    sudo dnf install "${DNF_OPTS[@]}" "$rpm_file"
+    getcap /usr/bin/sway
+    note "重新登录 sway 后生效"
+fi
