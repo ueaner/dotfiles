@@ -1,0 +1,7 @@
+# 由 Fedora 的 /usr/bin/start-sway 以 sh + allexport 方式 source，变量只作用于 sway 进程
+#
+# 三指拖移：预加载 libinput-3fg-drag（bin/setup/19-libinput-3fg-drag@sway.sh 构建），
+# 库在 sway 内清除 LD_PRELOAD，终端和应用不会继承。库不存在时不设置
+if [ -f "$HOME/.local/lib/libinput-3fg-drag.so" ]; then
+    LD_PRELOAD="$HOME/.local/lib/libinput-3fg-drag.so${LD_PRELOAD:+:$LD_PRELOAD}"
+fi

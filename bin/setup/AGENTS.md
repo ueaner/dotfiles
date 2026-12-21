@@ -120,7 +120,7 @@ bin/setup/
 ├── README.md             # 面向用户的文档（中文）
 ├── .shellcheckrc
 ├── docs/                 # 本地 LLM（oMLX + Qwen4）方案 local-llm-qwen4.md、使用指南、评测脚本
-├── files/                # 静态配置：chrome-flags.conf、dnf.conf
+├── files/                # 静态文件：chrome-flags.conf、dnf.conf、libinput-3fg-drag.c（sway 三指拖移预加载库源码）
 ├── lib/                  # 被 lib/init 自动加载
 │   ├── init              # 加载器 + 平台检测
 │   ├── array.sh          # array_index_of / array_get_at（兼容 zsh 的 1-based 下标）
