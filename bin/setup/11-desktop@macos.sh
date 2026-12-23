@@ -93,6 +93,9 @@ for d in com.apple.AppleMultitouchTrackpad com.apple.driver.AppleBluetoothMultit
     defaults write "$d" TrackpadThreeFingerVertSwipeGesture -int 0
     defaults write "$d" TrackpadFourFingerHorizSwipeGesture -int 2
     defaults write "$d" TrackpadFourFingerVertSwipeGesture -int 2
+    # 查询与数据检测器：三指轻点（2；0 为关闭）。与三指拖移按手指是否移动区分，可同时开启；
+    # 和「用力点按」二选一，开启后单指用力点按不再触发查询
+    defaults write "$d" TrackpadThreeFingerTapGesture -int 2
 done
 unset d
 # -currentHost 下另有一份系统维护的对应值，一并写入；重新登录后若仍未生效，
@@ -102,9 +105,25 @@ defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerHorizSw
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerVertSwipeGesture -int 0
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerHorizSwipeGesture -int 2
 defaults -currentHost write NSGlobalDomain com.apple.trackpad.fourFingerVertSwipeGesture -int 2
+defaults -currentHost write NSGlobalDomain com.apple.trackpad.threeFingerTapGesture -int 2
 
 # 改回「With Drag Lock」（轻触拖移 + 拖移锁定）时，上面循环改为:
 #   Dragging / DragLock -bool true，TrackpadThreeFingerDrag -bool false，
 #   三指扫动手势恢复为 2；-currentHost 的 threeFingerDragGesture 改为 false
 
-note "深色模式在应用重启后生效；键盘重复、语言区域和触控板设置需注销并重新登录后生效"
+# ---------------------------------------------------------------
+# Spoken Content
+# ---------------------------------------------------------------
+
+# Accessibility -> Read & Speak -> Spoken Content -> Speak selection：选中文字后按 ⌥⎋ 朗读，再按一次停止
+# 两个键来自在 System Settings 中打开该开关前后的 defaults 对比；快捷键用默认值，不另外写入。
+# com.apple.universalaccess 在部分系统/终端权限下禁止写入，失败时提示手动打开
+defaults write com.apple.universalaccess speakSelectionEnabled -bool true ||
+    warn "无法写入 com.apple.universalaccess，请在 System Settings -> Accessibility -> Spoken Content 中手动打开 Speak selection"
+defaults write com.apple.speech.synthesis.general.prefs SpokenUIUseSpeakingHotKeyFlag -bool true
+# 人声在 Spoken Content -> System voice 中手动选择（Manage Voices… 下载）；不写入脚本，
+# 因为所选人声须先下载，新机器上直接写入名字会失效。推荐（按优先级，以 Manage Voices 实际列表为准）:
+#   中文为主: Siri 普通话 > Lilian (Premium) > Tingting (Enhanced)  —— 也能读英文单词
+#   英文为主: Siri Voice 1–5 > Ava (Premium) / Zoe (Premium) > Samantha (Enhanced)  —— 读不了中文
+
+note "深色模式在应用重启后生效；键盘重复、语言区域、触控板和朗读设置需注销并重新登录后生效"
