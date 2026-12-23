@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+#
+# 打开 frps Dashboard：按需建立 SSH 端口转发（后台常驻、可复用），然后用浏览器打开。
+#
+# frps 的 Dashboard 只监听服务器本机 127.0.0.1:7500（见 ~/.local/etc/frp/frps.toml），
+# 需要通过 SSH 转发到本地访问。
+#
+# 用法：
+#   frps-dashboard          建立转发（已存在则复用）并打开浏览器
+#   frps-dashboard status   查看转发状态
+#   frps-dashboard stop     关闭转发
+#
+# 环境变量：
+#   FRPS_SSH_HOST        frps 所在服务器的 SSH 主机（默认 frps）
+#   FRPS_DASHBOARD_PORT  本地监听端口（默认 7500）
+
+set -euo pipefail
+
+host="${FRPS_SSH_HOST:-frps}"
+port="${FRPS_DASHBOARD_PORT:-7500}"
+url="http://127.0.0.1:${port}/"
+sock="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/frps-dashboard-${port}.sock"
+
+port_open() {
+    (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null
+}
+
+tunnel_alive() {
+    [[ -S "$sock" ]] && ssh -S "$sock" -O check "$host" 2>/dev/null
+}
+
+start() {
+    if tunnel_alive; then
+        return 0
+    fi
+    if port_open; then
+        echo "本地端口 ${port} 已被其他进程占用，直接复用" >&2
+        return 0
+    fi
+    rm -f "$sock"
+    ssh -f -N -M -S "$sock" \
+        -o ExitOnForwardFailure=yes \
+        -o ServerAliveInterval=30 \
+        -o ServerAliveCountMax=3 \
+        -L "127.0.0.1:${port}:127.0.0.1:7500" \
+        "$host"
+    local _
+    for _ in {1..20}; do
+        port_open && return 0
+        sleep 0.25
+    done
+    echo "转发已建立，但 127.0.0.1:${port} 没有响应" >&2
+    return 1
+}
+
+open_url() {
+    if [[ "$OSTYPE" == darwin* ]]; then
+        open "$url"
+    elif command -v xdg-open >/dev/null 2>&1; then
+        xdg-open "$url" >/dev/null 2>&1 &
+    else
+        echo "$url"
+    fi
+}
+
+case "${1:-open}" in
+    open)
+        start
+        open_url
+        ;;
+    status)
+        if tunnel_alive; then
+            echo "转发运行中：${url} -> ${host}:127.0.0.1:7500"
+        elif port_open; then
+            echo "端口 ${port} 有监听，但不是本脚本建立的转发"
+        else
+            echo "转发未运行"
+            exit 1
+        fi
+        ;;
+    stop)
+        if tunnel_alive; then
+            ssh -S "$sock" -O exit "$host" 2>/dev/null
+            echo "转发已关闭"
+        else
+            echo "转发未运行"
+        fi
+        ;;
+    *)
+        echo "用法：${0##*/} [open|status|stop]" >&2
+        exit 2
+        ;;
+esac
